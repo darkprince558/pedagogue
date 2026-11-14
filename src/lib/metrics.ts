@@ -116,7 +116,9 @@ export function coachingTips(m: TurnMetrics, personaGrade: number): string[] {
   if (m.fillers >= 3 || fillerRate > 0.06)
     tips.push(`${m.fillers} filler word${m.fillers === 1 ? "" : "s"}${m.fillerTop[0] ? ` (mostly "${m.fillerTop[0][0]}")` : ""}. Try pausing instead.`);
   if (m.grade > personaGrade + 2)
-    tips.push(`Reading level ~grade ${m.grade}; this listener follows ~grade ${personaGrade}. Use shorter words and sentences.`);
+    tips.push(
+      `Reading level ~grade ${m.grade}; this listener follows ${personaGrade ? `~grade ${personaGrade}` : "very simple words"}. Use shorter words and sentences.`,
+    );
   if (m.jargon.length) tips.push(`Possible jargon: ${m.jargon.slice(0, 4).join(", ")}. Define it or swap for everyday words.`);
   return tips;
 }

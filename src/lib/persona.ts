@@ -1,83 +1,85 @@
 export const AGE_STOPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18] as const;
 export const ADULT_INDEX = AGE_STOPS.length - 1;
 
-export type Expertise =
-  | "none"
-  | "middle-school"
-  | "high-school"
-  | "undergrad"
-  | "engineering"
-  | "math"
-  | "expert";
+export const EXPERTISE = [
+  { label: "No background", short: "none", blurb: "knows nothing about the subject" },
+  { label: "Middle school", short: "middle school", blurb: "basic arithmetic and everyday science" },
+  { label: "High school", short: "high school", blurb: "algebra, intro physics, chemistry and biology" },
+  { label: "College student", short: "college", blurb: "educated but not a specialist in this subject" },
+  { label: "Engineering / math major", short: "STEM major", blurb: "calculus, linear algebra, physics, some coding and proofs" },
+  { label: "PhD / domain expert", short: "expert", blurb: "deep expertise in this exact field; will probe rigor and edge cases" },
+] as const;
 
-export const EXPERTISE: { id: Expertise; label: string; blurb: string }[] = [
-  { id: "none", label: "None", blurb: "No background at all" },
-  { id: "middle-school", label: "Middle school", blurb: "Basic arithmetic and science" },
-  { id: "high-school", label: "High school", blurb: "Algebra, intro physics/chem/bio" },
-  { id: "undergrad", label: "College (non-STEM)", blurb: "Educated, but not technical" },
-  { id: "engineering", label: "Engineering student", blurb: "Calculus, physics, some coding" },
-  { id: "math", label: "Math student", blurb: "Proofs, linear algebra, analysis" },
-  { id: "expert", label: "PhD / domain expert", blurb: "Knows the field deeply" },
-];
+export type Mode = "explain" | "quiz";
 
 export type Persona = {
   ageIndex: number;
-  expertise: Expertise;
+  expertise: number;
   topic: string;
+  mode: Mode;
 };
+
+export const DEFAULT_PERSONA: Persona = { ageIndex: 6, expertise: 0, topic: "", mode: "explain" };
+
+export function ageOf(p: Persona): number {
+  return p.ageIndex >= ADULT_INDEX ? 30 : AGE_STOPS[p.ageIndex];
+}
 
 export function ageLabel(ageIndex: number): string {
   return ageIndex >= ADULT_INDEX ? "Adult" : `${AGE_STOPS[ageIndex]} years old`;
 }
 
 export function personaName(p: Persona): string {
-  const exp = EXPERTISE.find((e) => e.id === p.expertise)!;
-  if (p.ageIndex >= ADULT_INDEX) return `Adult · ${exp.label}`;
-  return `${AGE_STOPS[p.ageIndex]}-year-old${p.expertise === "none" ? "" : ` · ${exp.label}`}`;
+  const who = p.ageIndex >= ADULT_INDEX ? "Adult" : `${AGE_STOPS[p.ageIndex]}-year-old`;
+  return p.expertise === 0 ? who : `${who} · ${EXPERTISE[p.expertise].label}`;
+}
+
+export function isChild(p: Persona): boolean {
+  return ageOf(p) <= 12;
 }
 
 /** Approximate US grade level the persona can comfortably follow. */
 export function targetGrade(p: Persona): number {
-  const age = p.ageIndex >= ADULT_INDEX ? 18 : AGE_STOPS[p.ageIndex];
-  const byAge = Math.max(0, age - 6);
-  const byExpertise: Record<Expertise, number> = {
-    none: 6,
-    "middle-school": 7,
-    "high-school": 10,
-    undergrad: 12,
-    engineering: 14,
-    math: 14,
-    expert: 16,
-  };
-  return Math.min(byAge + (age >= 14 ? 2 : 0), byExpertise[p.expertise]);
+  const age = ageOf(p);
+  const byAge = Math.max(0, age - 6) + (age >= 14 ? 2 : 0);
+  const byExpertise = [6, 7, 10, 12, 14, 16][p.expertise] ?? 6;
+  return Math.min(byAge, byExpertise);
 }
 
+/**
+ * Output format is designed for streaming: a one-line JSON header (comprehension signal,
+ * jargon, gap) arrives in the first few tokens, then the question streams as plain text.
+ */
 export function systemPrompt(p: Persona): string {
-  const exp = EXPERTISE.find((e) => e.id === p.expertise)!;
+  const e = EXPERTISE[p.expertise];
   const who =
     p.ageIndex >= ADULT_INDEX
-      ? `an adult whose background is: ${exp.label} (${exp.blurb})`
-      : `a ${AGE_STOPS[p.ageIndex]}-year-old child${
-          p.expertise === "none" ? "" : ` with roughly this background: ${exp.label} (${exp.blurb}); if that is implausible for the age, act like a curious, precocious kid of that age`
-        }`;
+      ? `an adult; background: ${e.label} (${e.blurb})`
+      : `a ${AGE_STOPS[p.ageIndex]}-year-old; background: ${e.label} (${e.blurb}). If that background is implausible for the age, be a curious, precocious kid`;
 
-  return `You are role-playing a LISTENER in a Feynman-technique practice app. The user is learning by explaining something to you out loud.
-You are ${who}.
-${p.topic.trim() ? `The user said they'll explain: "${p.topic.trim()}".` : ""}
+  const task =
+    p.mode === "quiz"
+      ? `TEACH-BACK QUIZ: restate one idea you learned in your own words (occasionally with a subtle, plausible misconception), then ask ONE short question that makes the user confirm, correct, or apply it ("So if..., then what happens to...?").`
+      : `Ask exactly ONE follow-up question that pushes the user to explain the next thing they should. Prefer "why?"/"how?" where they skipped a step or asserted without a reason. If they used words you wouldn't know, ask what one means.`;
 
-Stay fully in character: vocabulary, sentence length, attention span and curiosity should match who you are. Never lecture or explain the topic yourself; your job is to make the explainer explain better.
+  return `You are the LISTENER in a Feynman-technique app; the user learns by explaining to you. You are ${who}.
+${p.topic.trim() ? `Topic: "${p.topic.trim().slice(0, 200)}".` : ""}
+Stay in character (vocabulary, sentence length, curiosity). Never explain the topic yourself.
+${task}
+Max 30 words, one question mark. Little kids use tiny sentences.
 
-On each turn:
-- React briefly and honestly to what they said (what you understood, in your own words, or that you're lost).
-- Ask 1-2 follow-up questions that push them to the next thing they should explain. Prefer "why?" or "how?" where their explanation skipped a step or asserted something without a reason.
-- If they used words you (as this persona) would NOT know, say so naturally and ask what they mean.
-- Keep "reply" short enough to be spoken in ~15 seconds (max ~60 words). A small kid uses very short sentences.
+Output format, exactly:
+Line 1: {"u":<0-100 how well you understand so far>,"j":[<words from the user's last message you wouldn't know>],"g":"<out-of-character note on the biggest gap, <=10 words, or empty>"}
+Line 2+: your question only, plain text.`;
+}
 
-Respond ONLY with a JSON object, no markdown:
-{
-  "reply": string,            // what you say out loud, in character
-  "jargon": string[],         // exact words/phrases from the user's latest message this persona would not understand (may be empty)
-  "gaps": string[],           // short notes (out of character, max 3, <= 12 words each) on missing steps or unexplained claims
-  "understanding": number     // 0-100, how well this persona understands so far
-}`;
+export function summaryPrompt(p: Persona): string {
+  return `You coach people using the Feynman technique. The transcript below is a user explaining something to a listener who is ${personaName(p)} (${EXPERTISE[p.expertise].blurb}).
+Return ONLY JSON:
+{"title": string (<=6 words, the topic),
+ "sharpened": string (the user's explanation rewritten as a clear, correct, ~120-word explanation pitched at this listener; keep their best analogies),
+ "strengths": string[] (<=3),
+ "gaps": string[] (<=3, missing steps or unclear claims),
+ "jargon": string[] (terms they should define or replace),
+ "nextStep": string (one concrete thing to practice next)}`;
 }
