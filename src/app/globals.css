@@ -58,9 +58,20 @@ body {
   border-radius: 1px;
   background: color-mix(in srgb, currentColor 18%, transparent);
   transition:
-    width 0.35s var(--ease-out, ease-out),
-    background-color 0.2s,
-    box-shadow 0.2s;
+    width var(--dur-slow, 420ms) var(--ease-out, ease-out),
+    background-color var(--dur-fast, 180ms) var(--ease-out, ease-out),
+    box-shadow var(--dur-fast, 180ms) var(--ease-out, ease-out);
+}
+.composer-end {
+  opacity: 0;
+  translate: 0 3px;
+  transition:
+    opacity var(--dur-base, 280ms) var(--ease-out, ease-out),
+    translate var(--dur-base, 280ms) var(--ease-out, ease-out);
+}
+.composer[data-filled] .composer-end {
+  opacity: 1;
+  translate: 0 0;
 }
 .composer:focus-within .composer-line,
 .composer[data-filled] .composer-line {
@@ -71,7 +82,8 @@ body {
   box-shadow: 0 0 14px 0.5px color-mix(in srgb, var(--accent) 50%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
-  .composer-line {
+  .composer-line,
+  .composer-end {
     transition: none;
   }
 }
