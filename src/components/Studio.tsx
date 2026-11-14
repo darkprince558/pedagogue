@@ -303,14 +303,25 @@ export default function Studio() {
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-[#fbfbfd] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-zinc-900 transition-colors dark:bg-black dark:text-zinc-100">
-      <header className="relative z-20 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:grid-cols-[1fr_auto_1fr] sm:px-6 sm:py-3">
-        <div className="hidden whitespace-nowrap text-[15px] font-semibold tracking-tight sm:block">Pedagogue</div>
+      {/* Equal side columns keep the persona chip on the true centre line; on phones the actions split two and two. */}
+      <header className="relative z-20 grid grid-cols-[6.5rem_minmax(0,1fr)_6.5rem] items-center gap-1 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-2 sm:px-6 sm:py-3">
+        <div className="flex min-w-0 items-center justify-self-start">
+          <div className="hidden whitespace-nowrap text-[15px] font-semibold tracking-tight sm:block">Pedagogue</div>
+          <IconButton label="Transcript" onClick={() => setTranscriptOpen(true)} className="sm:hidden">
+            <TranscriptIcon className="size-5" />
+          </IconButton>
+          {turns.length > 0 && (
+            <button onClick={endSession} className="min-h-11 rounded-full px-2 text-sm font-medium text-[var(--accent)] sm:hidden">
+              Finish
+            </button>
+          )}
+        </div>
 
-        <div className="relative min-w-0 justify-self-start sm:justify-self-center">
+        <div className="relative min-w-0 max-w-full justify-self-center">
           <button
             data-popover-trigger
             onClick={() => setPanel(panel === "persona" ? null : "persona")}
-            className="flex min-h-11 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-black/[0.04] px-4 text-sm transition hover:bg-black/[0.07] sm:min-h-0 touch:min-h-11 sm:px-3.5 sm:py-1.5 dark:bg-white/[0.08] dark:hover:bg-white/[0.12]"
+            className="flex min-h-11 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-black/[0.04] px-3.5 text-sm transition hover:bg-black/[0.07] sm:min-h-0 touch:min-h-11 sm:px-3.5 sm:py-1.5 dark:bg-white/[0.08] dark:hover:bg-white/[0.12]"
           >
             <span className="hidden text-zinc-500 sm:inline">Talking to</span>
             <span className="truncate font-medium">{personaName(persona)}</span>
@@ -324,11 +335,11 @@ export default function Studio() {
 
         <div className="flex items-center gap-0.5 justify-self-end sm:gap-1">
           {turns.length > 0 && (
-            <button onClick={endSession} className="min-h-11 rounded-full px-3 text-sm font-medium sm:mr-1 sm:min-h-0 touch:min-h-11 sm:py-1.5 text-[var(--accent)] hover:bg-black/[0.04] dark:hover:bg-white/[0.08]">
+            <button onClick={endSession} className="hidden min-h-11 rounded-full px-3 text-sm font-medium sm:mr-1 sm:block sm:min-h-0 touch:min-h-11 sm:py-1.5 text-[var(--accent)] hover:bg-black/[0.04] dark:hover:bg-white/[0.08]">
               Finish
             </button>
           )}
-          <IconButton label="Transcript" onClick={() => setTranscriptOpen(true)}>
+          <IconButton label="Transcript" onClick={() => setTranscriptOpen(true)} className="max-sm:hidden">
             <TranscriptIcon className="size-5" />
           </IconButton>
           <div className="relative">
@@ -466,14 +477,14 @@ export default function Studio() {
   );
 }
 
-function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function IconButton({ label, onClick, children, className = "" }: { label: string; onClick: () => void; children: React.ReactNode; className?: string }) {
   return (
     <button
       data-popover-trigger
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="grid size-11 place-items-center rounded-full text-zinc-500 sm:size-9 touch:size-11 transition hover:bg-black/[0.05] hover:text-zinc-800 dark:hover:bg-white/[0.08] dark:hover:text-zinc-200"
+      className={`${className} grid size-11 place-items-center rounded-full text-zinc-500 sm:size-9 touch:size-11 transition hover:bg-black/[0.05] hover:text-zinc-800 dark:hover:bg-white/[0.08] dark:hover:text-zinc-200`}
     >
       {children}
     </button>
