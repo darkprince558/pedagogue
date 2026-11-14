@@ -3,28 +3,23 @@
  * CSS uses the custom properties directly; JS reads them through src/lib/motion.ts.
  */
 :root {
-  /* Apple-style curves: fast start, long soft settle, no visible overshoot. */
-  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  /*
+   * Every curve here is monotonic: no overshoot, no bounce. Control-point y values stay within 0..1.
+   */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  /* A whisper of overshoot, for small pops only. */
-  --ease-pop: cubic-bezier(0.34, 1.36, 0.64, 1);
+  /* Fast start, long soft settle. The theme reveal. */
+  --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
 
-  /*
-   * Real springs, sampled from the damped step response
-   *   x(t) = 1 - e^(-ζωt) (cos ωd·t + ζω/ωd · sin ωd·t)
-   * until it settles within 0.1%. Each duration is that settle time, so pair them.
-   * Only use these on transform/scale/translate; opacity and blur must never overshoot.
-   */
-  /* ζ 0.50, ω 18: ~16% overshoot, one visible bounce. Menus and dialogs opening. */
-  --spring-open: linear(0, 0.045, 0.159, 0.315, 0.486, 0.655, 0.808, 0.935, 1.034, 1.102, 1.144, 1.161, 1.161, 1.146, 1.123, 1.096, 1.068, 1.042, 1.019, 1.001, 0.988, 0.979, 0.975, 0.973, 0.975, 0.978, 0.982, 0.987, 0.991, 0.995, 0.999, 1.001, 1.003, 1.004, 1.004, 1.004, 1.004, 1.003, 1.002, 1.002, 1);
-  --dur-spring-open: 705ms;
-  /* ζ 0.68, ω 14: ~5% overshoot. Large travel (the drawer), where a big bounce would look loose. */
-  --spring-sheet: linear(0, 0.036, 0.126, 0.247, 0.379, 0.511, 0.634, 0.742, 0.832, 0.905, 0.96, 1, 1.028, 1.044, 1.052, 1.054, 1.052, 1.047, 1.04, 1.033, 1.026, 1.019, 1.013, 1.009, 1.005, 1.002, 1, 0.998, 0.998, 0.997, 0.997, 0.997, 0.997, 0.998, 0.998, 0.999, 1);
-  --dur-spring-sheet: 740ms;
-  /* ζ 0.76, ω 24: ~2.5% overshoot, short. Everything closing. */
-  --spring-close: linear(0, 0.048, 0.16, 0.302, 0.448, 0.584, 0.702, 0.799, 0.875, 0.931, 0.971, 0.998, 1.014, 1.022, 1.025, 1.025, 1.022, 1.019, 1.015, 1.012, 1.009, 1.006, 1.004, 1.002, 1);
-  --dur-spring-close: 337ms;
+  /* Menus and the summary dialog opening: an expo-style ease-out that arrives deliberately and settles softly. */
+  --ease-open: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-open: 705ms;
+  /* The transcript drawer: long travel, so a gentler glide. */
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-sheet: 740ms;
+  /* Everything closing: a quick ease-out. */
+  --ease-close: cubic-bezier(0.25, 1, 0.5, 1);
+  --dur-close: 337ms;
 
   --dur-press: 120ms;
   --dur-fast: 180ms;
@@ -42,9 +37,9 @@
     --dur-base: 1ms;
     --dur-slow: 1ms;
     --dur-theme: 1ms;
-    --dur-spring-open: 1ms;
-    --dur-spring-sheet: 1ms;
-    --dur-spring-close: 1ms;
+    --dur-open: 1ms;
+    --dur-sheet: 1ms;
+    --dur-close: 1ms;
     --press-scale: 1;
   }
 }
@@ -79,7 +74,7 @@ html.theme-fade *::after {
 
 /* ---- Press ---- */
 
-/* A quick dip on press, a springy snap back on release. Lists colour properties too because this replaces Tailwind's `transition`. */
+/* A quick dip on press, a smooth ease back on release. Lists colour properties too because this replaces Tailwind's `transition`. */
 .press {
   transition:
     color var(--dur-fast) var(--ease-out),
@@ -87,7 +82,7 @@ html.theme-fade *::after {
     border-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out),
     opacity var(--dur-fast) var(--ease-out),
-    scale var(--dur-spring-open) var(--spring-open);
+    scale var(--dur-open) var(--ease-open);
 }
 .press:active:not(:disabled) {
   scale: var(--press-scale);
@@ -98,8 +93,8 @@ html.theme-fade *::after {
 /*
  * ---- Menus, drawer, dialog ----
  * Driven by usePresence (src/lib/use-presence.ts): mounted with data-state="closed", flipped to "open" a frame later,
- * and back to "closed" for --dur-spring-close before unmounting. Each state carries the timing for entering it,
- * so opening springs in slowly and closing snaps away fast. Interrupting either way retargets from where it is.
+ * and back to "closed" for --dur-close before unmounting. Each state carries the timing for entering it,
+ * so opening glides in deliberately and closing eases away fast. Interrupting either way retargets from where it is.
  */
 .menu {
   transform-origin: var(--menu-origin, top center);
@@ -108,9 +103,9 @@ html.theme-fade *::after {
   filter: blur(6px);
   pointer-events: none;
   transition:
-    transform var(--dur-spring-close) var(--spring-close),
-    opacity calc(var(--dur-spring-close) * 0.7) var(--ease-in-out),
-    filter calc(var(--dur-spring-close) * 0.7) var(--ease-in-out);
+    transform var(--dur-close) var(--ease-close),
+    opacity calc(var(--dur-close) * 0.7) var(--ease-in-out),
+    filter calc(var(--dur-close) * 0.7) var(--ease-in-out);
 }
 .menu[data-state="open"] {
   opacity: 1;
@@ -118,14 +113,14 @@ html.theme-fade *::after {
   filter: none;
   pointer-events: auto;
   transition:
-    transform var(--dur-spring-open) var(--spring-open),
+    transform var(--dur-open) var(--ease-open),
     opacity var(--dur-base) var(--ease-out),
     filter var(--dur-base) var(--ease-out);
 }
 
 .backdrop {
   opacity: 0;
-  transition: opacity var(--dur-spring-close) var(--ease-in-out);
+  transition: opacity var(--dur-close) var(--ease-in-out);
 }
 .backdrop[data-state="open"] {
   opacity: 1;
@@ -135,18 +130,11 @@ html.theme-fade *::after {
 
 .drawer {
   transform: translateX(100%);
-  transition: transform var(--dur-spring-close) var(--spring-close);
+  transition: transform var(--dur-close) var(--ease-close);
 }
 .drawer[data-state="open"] {
   transform: none;
-  transition: transform var(--dur-spring-sheet) var(--spring-sheet);
-}
-/* Bleeds past the right edge so the overshoot never reveals a gap. */
-.drawer::after {
-  content: "";
-  position: absolute;
-  inset: 0 -4rem 0 100%;
-  background: inherit;
+  transition: transform var(--dur-sheet) var(--ease-sheet);
 }
 
 .dialog {
@@ -154,16 +142,16 @@ html.theme-fade *::after {
   transform: translateY(24px) scale(0.9);
   filter: blur(8px);
   transition:
-    transform var(--dur-spring-close) var(--spring-close),
-    opacity calc(var(--dur-spring-close) * 0.7) var(--ease-in-out),
-    filter calc(var(--dur-spring-close) * 0.7) var(--ease-in-out);
+    transform var(--dur-close) var(--ease-close),
+    opacity calc(var(--dur-close) * 0.7) var(--ease-in-out),
+    filter calc(var(--dur-close) * 0.7) var(--ease-in-out);
 }
 .dialog[data-state="open"] {
   opacity: 1;
   transform: none;
   filter: none;
   transition:
-    transform var(--dur-spring-open) var(--spring-open),
+    transform var(--dur-open) var(--ease-open),
     opacity var(--dur-base) var(--ease-out),
     filter var(--dur-slow) var(--ease-out);
 }
@@ -188,7 +176,7 @@ html.theme-fade *::after {
   width: 0.875rem;
   height: 0.875rem;
   scale: 1;
-  transition: scale var(--dur-spring-open) var(--spring-open);
+  transition: scale var(--dur-open) var(--ease-open);
 }
 .brand-mark::before,
 .brand-mark::after {

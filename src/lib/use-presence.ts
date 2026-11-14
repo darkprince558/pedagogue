@@ -8,7 +8,7 @@ import { ms } from "./motion";
  * motion.css: it starts "closed", turns "open" once the closed styles have painted, and returns to "closed"
  * for the exit duration before `mounted` goes false.
  */
-export function usePresence(open: boolean, exit: Parameters<typeof ms>[0] = "--dur-spring-close") {
+export function usePresence(open: boolean, exit: Parameters<typeof ms>[0] = "--dur-close") {
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
   if (open && !mounted) setMounted(true);

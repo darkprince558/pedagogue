@@ -54,7 +54,7 @@ function applyTheme(theme: Theme, animate: boolean) {
     .then(() =>
       root.animate(
         { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-        { duration: ms("--dur-theme"), easing: token("--ease-spring"), pseudoElement: "::view-transition-new(root)" },
+        { duration: ms("--dur-theme"), easing: token("--ease-glide"), pseudoElement: "::view-transition-new(root)" },
       ),
     )
     .catch(() => {});

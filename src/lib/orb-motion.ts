@@ -1,26 +1,15 @@
 export type Vec3 = [number, number, number];
-export type Spring = { x: number; v: number };
+export type Smoothed = { x: number; v: number };
 
-export const spring = (x = 0): Spring => ({ x, v: 0 });
+export const smoothed = (x = 0): Smoothed => ({ x, v: 0 });
 
 /** Exact critically damped step: reaches the target as fast as possible without overshoot. */
-export function critical(s: Spring, target: number, omega: number, dt: number) {
+export function critical(s: Smoothed, target: number, omega: number, dt: number) {
   const x = s.x - target;
   const e = Math.exp(-omega * dt);
   const nx = (x + (s.v + omega * x) * dt) * e;
   s.v = (s.v - omega * (s.v + omega * x) * dt) * e;
   s.x = nx + target;
-}
-
-/** Damped harmonic spring (zeta < 1 overshoots a little, which reads as organic). Fixed substeps keep it stable. */
-export function damped(s: Spring, target: number, omega: number, zeta: number, dt: number) {
-  const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
-  const h = dt / steps;
-  for (let i = 0; i < steps; i++) {
-    const a = -omega * omega * (s.x - target) - 2 * zeta * omega * s.v;
-    s.v += a * h;
-    s.x += s.v * h;
-  }
 }
 
 export const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2;

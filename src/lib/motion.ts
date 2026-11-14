@@ -3,7 +3,7 @@
 import "@/styles/motion.css";
 
 const FALLBACK = {
-  "--ease-spring": "cubic-bezier(0.32, 0.72, 0, 1)",
+  "--ease-glide": "cubic-bezier(0.32, 0.72, 0, 1)",
   "--ease-out": "cubic-bezier(0.22, 1, 0.36, 1)",
   "--dur-theme": "560ms",
 } as const;
@@ -11,13 +11,12 @@ const FALLBACK = {
 type Token =
   | keyof typeof FALLBACK
   | "--ease-in-out"
-  | "--ease-pop"
-  | "--spring-open"
-  | "--spring-sheet"
-  | "--spring-close"
-  | "--dur-spring-open"
-  | "--dur-spring-sheet"
-  | "--dur-spring-close"
+  | "--ease-open"
+  | "--ease-sheet"
+  | "--ease-close"
+  | "--dur-open"
+  | "--dur-sheet"
+  | "--dur-close"
   | "--dur-press"
   | "--dur-fast"
   | "--dur-base"

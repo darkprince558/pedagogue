@@ -5,7 +5,6 @@ import {
   breathCurve,
   clamp01,
   critical,
-  damped,
   easeInCubic,
   easeOutCubic,
   hslToRgb,
@@ -14,7 +13,7 @@ import {
   oklabToRgb,
   rgba,
   rgbToOklab,
-  spring,
+  smoothed,
   type Vec3,
 } from "@/lib/orb-motion";
 import { haptic } from "@/lib/motion";
@@ -115,7 +114,7 @@ export default function Orb({
       if (u === null) return oklch(dark ? NEUTRAL_DARK : NEUTRAL_LIGHT);
       return oklch(hslToRgb(...comprehensionHsl(u)));
     };
-    const color = targetLch(modeRef.current === "waiting" ? "asking" : modeRef.current).map((c) => spring(c));
+    const color = targetLch(modeRef.current === "waiting" ? "asking" : modeRef.current).map((c) => smoothed(c));
     // Follow theme flips immediately and land on the new glass tone at once, so the orb matches the reveal.
     const themeObserver = new MutationObserver(() => {
       const next = document.documentElement.classList.contains("dark");
@@ -131,15 +130,15 @@ export default function Orb({
     let askUntil = 0;
     let prevRaw = modeRef.current;
 
-    const lvl = spring();
-    const lvlSlow = spring();
-    const scale = spring(1);
-    const depth = spring(PROFILE.idle.depth);
-    const wobble = spring(PROFILE.idle.wobble);
-    const glow = spring(PROFILE.idle.glow);
-    const tension = spring();
-    const askMix = spring();
-    const listenMix = spring();
+    const lvl = smoothed();
+    const lvlSlow = smoothed();
+    const scale = smoothed(1);
+    const depth = smoothed(PROFILE.idle.depth);
+    const wobble = smoothed(PROFILE.idle.wobble);
+    const glow = smoothed(PROFILE.idle.glow);
+    const tension = smoothed();
+    const askMix = smoothed();
+    const listenMix = smoothed();
 
     let phase = 0;
     let time = 0;
@@ -198,7 +197,7 @@ export default function Orb({
       const breath = breathCurve(phase);
       const jitter = tension.x * motion * 0.008 * (noise(time * 9) - 0.5);
       const voice = lvl.x * (reduced ? 0.04 : 0.2);
-      damped(scale, 1 + depth.x * (breath - 0.35) + voice + jitter, 15, 0.62, dt);
+      critical(scale, 1 + depth.x * (breath - 0.35) + voice + jitter, 15, dt);
 
       // State-change accents.
       if (m !== prevMode && m === "listening" && motion) rings.push({ born: time, life: 1.4, strength: 0.7, kind: "ripple" });
@@ -392,7 +391,7 @@ export default function Orb({
       <canvas
         ref={canvas}
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 size-[190%] -translate-x-1/2 -translate-y-1/2 transition-[scale] duration-(--dur-base) ease-(--ease-pop) group-hover:scale-[1.015] group-active:scale-[0.97] group-active:duration-(--dur-press) group-active:ease-(--ease-out) group-disabled:scale-100"
+        className="pointer-events-none absolute left-1/2 top-1/2 size-[190%] -translate-x-1/2 -translate-y-1/2 transition-[scale] duration-(--dur-base) ease-(--ease-out) group-hover:scale-[1.015] group-active:scale-[0.97] group-active:duration-(--dur-press) group-active:ease-(--ease-out) group-disabled:scale-100"
       />
     </button>
   );
