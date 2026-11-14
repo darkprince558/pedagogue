@@ -1,12 +1,45 @@
+import type { AgeTier } from "./listener-profile";
 import { heuristicJargon, words } from "./metrics";
-import { isChild, targetGrade, type Persona } from "./persona";
+import { profileOf, targetGrade, type Persona } from "./persona";
+
+type Kind = "jargon" | "why" | "deep" | "example";
+
+/** Phrasing by age tier (delivery). Which kind of question is asked comes from expertise (content). */
+const PHRASES: Record<AgeTier, Record<Kind, (x: string) => string>> = {
+  six: {
+    jargon: (t) => `What's "${t}"?`,
+    why: (c) => `You said ${c}. Why?`,
+    deep: (c) => `How do you know ${c}? What if it didn't?`,
+    example: () => "Can you show me with a toy or something?",
+  },
+  middle: {
+    jargon: (t) => `What does "${t}" mean?`,
+    why: (c) => `You said ${c}. But why?`,
+    deep: (c) => `How do we know ${c}? What if it was different?`,
+    example: () => "Can you give me an example?",
+  },
+  high: {
+    jargon: (t) => `Wait, what's "${t}"?`,
+    why: (c) => `Okay, but why is it that ${c}?`,
+    deep: (c) => `How do we actually know ${c}? Is there a case where it breaks?`,
+    example: () => "Got an example?",
+  },
+  adult: {
+    jargon: (t) => `You lost me at "${t}". What does that mean?`,
+    why: (c) => `Why is it that ${c}?`,
+    deep: (c) => `What's the evidence that ${c}, and where does it break down?`,
+    example: () => "Could you give me a concrete example?",
+  },
+};
 
 /** Rule-based stand-in listener so the app is demoable without an API key. Same wire format as the LLM. */
 export function offlineListenerText(p: Persona, history: { role: string; content: string }[]): string {
   const last = history[history.length - 1]?.content ?? "";
   const userTurns = history.filter((m) => m.role === "user").length;
+  const profile = profileOf(p);
   const jargon = heuristicJargon(last, targetGrade(p));
-  const kid = isChild(p);
+  const phrase = PHRASES[profile.ageTier];
+  const kid = profile.ageTier === "six" || profile.ageTier === "middle";
   const sentences = last
     .split(/(?<=[.!?])\s+|\s+(?:because|so|and then)\s+/i)
     .map((s) => s.trim().replace(/[.!?]+$/, ""))
@@ -16,9 +49,10 @@ export function offlineListenerText(p: Persona, history: { role: string; content
 
   let q: string;
   if (p.mode === "quiz" && claim) q = kid ? `So ${lower(claim)}? Is that right?` : `Let me check: ${lower(claim)}. What would change if that weren't true?`;
-  else if (jargon.length) q = kid ? `What does "${jargon[0]}" mean?` : `You lost me at "${jargon[0]}". What does that mean?`;
-  else if (claim && userTurns % 2 === 1) q = kid ? `You said ${lower(claim)}. But why?` : `Why is it that ${lower(claim)}?`;
-  else q = kid ? "Can you give me an example?" : "Could you give me a concrete example?";
+  else if (jargon.length) q = phrase.jargon(jargon[0]);
+  else if (claim && profile.expertiseBand === "expert") q = phrase.deep(lower(claim));
+  else if (claim && (profile.expertiseBand === "informed" || userTurns % 2 === 1)) q = phrase.why(lower(claim));
+  else q = phrase.example("");
 
   const wc = words(last).length;
   const u = Math.max(10, Math.min(90, 35 + Math.min(wc, 60) - jargon.length * 15 + userTurns * 5));

@@ -63,7 +63,8 @@ export function gradeLevel(text: string): number {
 
 /** Heuristic jargon: long, multi-syllable or technical-looking words. The LLM refines this per persona. */
 export function heuristicJargon(text: string, grade: number): string[] {
-  const minSyl = grade <= 3 ? 3 : grade <= 8 ? 4 : 5;
+  // Grade 14+ means a STEM or domain-expert listener, who knows long field terms.
+  const minSyl = grade <= 3 ? 3 : grade <= 8 ? 4 : grade < 14 ? 5 : 7;
   const found = new Set<string>();
   for (const raw of text.match(/[A-Za-z][A-Za-z0-9'-]*/g) ?? []) {
     const w = raw.toLowerCase();
