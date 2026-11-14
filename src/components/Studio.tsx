@@ -259,32 +259,32 @@ export default function Studio() {
   else if (dict.transcribing) hint = "Transcribing…";
   else if (asking || finishing) hint = "";
   else if (micUnavailable) hint = "Voice isn't available in this browser. Type your explanation below.";
-  else hint = turns.length ? "Tap the orb to answer" : "Tap the orb (or press space) and start explaining";
+  else hint = turns.length ? "Tap the orb to answer" : "Tap the orb and start explaining";
 
   return (
-    <div className="relative flex h-dvh flex-col overflow-hidden bg-[#fbfbfd] text-zinc-900 transition-colors dark:bg-black dark:text-zinc-100">
-      <header className="relative z-20 flex items-center justify-between gap-2 px-4 py-3 sm:px-6">
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-[#fbfbfd] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-zinc-900 transition-colors dark:bg-black dark:text-zinc-100">
+      <header className="relative z-20 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:grid-cols-[1fr_auto_1fr] sm:px-6 sm:py-3">
         <div className="hidden whitespace-nowrap text-[15px] font-semibold tracking-tight sm:block">Pedagogue</div>
 
-        <div className="relative">
+        <div className="relative min-w-0 justify-self-start sm:justify-self-center">
           <button
             data-popover-trigger
             onClick={() => setPanel(panel === "persona" ? null : "persona")}
-            className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-black/[0.04] px-3.5 py-1.5 text-sm transition hover:bg-black/[0.07] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]"
+            className="flex min-h-11 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-black/[0.04] px-4 text-sm transition hover:bg-black/[0.07] sm:min-h-0 touch:min-h-11 sm:px-3.5 sm:py-1.5 dark:bg-white/[0.08] dark:hover:bg-white/[0.12]"
           >
             <span className="hidden text-zinc-500 sm:inline">Talking to</span>
-            <span className="font-medium">{personaName(persona)}</span>
-            {persona.mode === "quiz" && <span className="rounded-full bg-[var(--accent)] px-1.5 text-[10px] font-semibold uppercase text-white">Quiz</span>}
-            <ChevronIcon className="size-3.5 text-zinc-400" />
+            <span className="truncate font-medium">{personaName(persona)}</span>
+            {persona.mode === "quiz" && <span className="shrink-0 rounded-full bg-[var(--accent)] px-1.5 text-[10px] font-semibold uppercase text-white">Quiz</span>}
+            <ChevronIcon className="size-3.5 shrink-0 text-zinc-400" />
           </button>
           <Popover open={panel === "persona"} onClose={() => setPanel(null)} className="left-1/2 -translate-x-1/2">
             <PersonaControls persona={persona} setPersona={setPersona} />
           </Popover>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5 justify-self-end sm:gap-1">
           {turns.length > 0 && (
-            <button onClick={endSession} className="mr-1 rounded-full px-3 py-1.5 text-sm font-medium text-[var(--accent)] hover:bg-black/[0.04] dark:hover:bg-white/[0.08]">
+            <button onClick={endSession} className="min-h-11 rounded-full px-3 text-sm font-medium sm:mr-1 sm:min-h-0 touch:min-h-11 sm:py-1.5 text-[var(--accent)] hover:bg-black/[0.04] dark:hover:bg-white/[0.08]">
               Finish
             </button>
           )}
@@ -315,7 +315,8 @@ export default function Studio() {
         </div>
       </header>
 
-      <main className="flex min-h-0 flex-1 flex-col items-center justify-center px-6">
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 short:flex-row short:gap-10">
+        <div className="orb-slot">
         <Orb
           mode={mode}
           comprehension={comprehension}
@@ -324,8 +325,9 @@ export default function Studio() {
           disabled={micUnavailable || asking || finishing || dict.transcribing}
           label={dict.listening ? "Stop and send" : "Start talking"}
         />
+        </div>
 
-        <div className="mt-6 flex min-h-[9.5rem] w-full max-w-2xl flex-col items-center text-center">
+        <div className="mt-4 flex min-h-[9.5rem] w-full max-w-2xl flex-col items-center text-center sm:mt-6 short:mt-0 short:min-h-0 short:max-w-sm">
           {dict.listening ? (
             settings.liveTranscript && liveText ? (
               <p className="line-clamp-3 text-lg leading-relaxed text-zinc-400 dark:text-zinc-500">
@@ -337,12 +339,12 @@ export default function Studio() {
           ) : finishing || (asking && !question) ? (
             <Thinking utterance={finishing ? dict.finalText : lastUser?.text} />
           ) : question ? (
-            <h1 className="text-balance text-[1.7rem] font-semibold leading-snug tracking-tight sm:text-4xl" aria-live="polite">
+            <h1 className="text-balance text-[1.6rem] font-semibold leading-snug tracking-tight sm:text-4xl short:text-2xl" aria-live="polite">
               {question}
             </h1>
           ) : asking ? null : turns.length === 0 ? (
             <>
-              <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">Explain anything.</h1>
+              <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl short:text-2xl">Explain anything.</h1>
               <p className="mt-2 text-zinc-500">
                 Teach it to {/^(8|adult)/i.test(personaName(persona)) ? "an" : "a"} {personaName(persona).toLowerCase()}. If they
                 get it, you get it.
@@ -360,7 +362,10 @@ export default function Studio() {
             </div>
           )}
 
-          <p className="mt-4 text-sm text-zinc-400">{hint}</p>
+          <p className="mt-4 text-sm text-zinc-400 short:mt-2">
+            {hint}
+            {hint.startsWith("Tap the orb") && <span className="hidden pointer-fine:inline"> · or press space</span>}
+          </p>
           {(notice || dict.error) && (
             <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">
               {notice === "limit" ? (
@@ -376,7 +381,7 @@ export default function Studio() {
         </div>
       </main>
 
-      <footer className="relative z-10 flex flex-col items-center gap-2 px-4 pb-5">
+      <footer className="relative z-10 flex flex-col items-center gap-1 px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-2 sm:pb-5">
         {remaining !== null && remaining <= Math.max(3, Math.round((usage?.limit ?? 0) * 0.2)) && remaining > 0 && (
           <p className="text-xs text-zinc-400">
             {remaining} free question{remaining === 1 ? "" : "s"} left today
@@ -388,25 +393,25 @@ export default function Studio() {
             commit(draft, null, false);
             setDraft("");
           }}
-          className="flex w-full max-w-xl items-center gap-2 rounded-full bg-black/[0.04] py-1.5 pl-5 pr-1.5 transition focus-within:bg-black/[0.06] focus-within:ring-2 focus-within:ring-[var(--accent)]/30 dark:bg-white/[0.07]"
+          className="flex w-full max-w-xl items-center gap-2 rounded-full bg-black/[0.04] py-1 pl-5 pr-1 transition sm:py-1.5 sm:pr-1.5 focus-within:bg-black/[0.06] focus-within:ring-2 focus-within:ring-[var(--accent)]/30 dark:bg-white/[0.07]"
         >
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Or type your explanation…"
-            className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-zinc-400"
+            className="min-w-0 flex-1 self-stretch bg-transparent text-base outline-none placeholder:text-zinc-400 sm:text-[15px]"
             aria-label="Type your explanation"
           />
           <button
             type="submit"
             disabled={!draft.trim() || asking}
             aria-label="Send"
-            className="grid size-8 place-items-center rounded-full bg-[var(--accent)] text-white transition disabled:opacity-25"
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-white transition disabled:opacity-25 sm:size-8 touch:size-11"
           >
             <SendIcon className="size-4" />
           </button>
         </form>
-        <Link href="/privacy" className="text-[11px] text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300">
+        <Link href="/privacy" className="inline-flex min-h-11 items-center px-3 text-[11px] text-zinc-400 hover:text-zinc-600 sm:min-h-0 sm:py-1 touch:min-h-11 dark:hover:text-zinc-300">
           Privacy
         </Link>
       </footer>
@@ -415,16 +420,23 @@ export default function Studio() {
         <TranscriptList turns={turns} persona={persona} />
       </Sheet>
 
-      <Sheet open={summaryOpen} onClose={() => setSummaryOpen(false)} title={summary?.title ?? "Session summary"} side="center">
+      <Sheet
+        open={summaryOpen}
+        onClose={() => setSummaryOpen(false)}
+        title={summary?.title ?? "Session summary"}
+        side="center"
+        footer={
+          <>
+            <button onClick={() => setSummaryOpen(false)} className="min-h-11 rounded-full px-4 text-sm hover:bg-black/5 sm:min-h-9 touch:min-h-11 dark:hover:bg-white/10">
+              Keep explaining
+            </button>
+            <button onClick={newSession} className="min-h-11 rounded-full bg-[var(--accent)] px-4 text-sm font-medium text-white sm:min-h-9 touch:min-h-11">
+              New session
+            </button>
+          </>
+        }
+      >
         <SummaryBody summary={summary} stats={stats} error={summaryError} saveState={saveState} />
-        <div className="mt-6 flex justify-end gap-2">
-          <button onClick={() => setSummaryOpen(false)} className="rounded-full px-4 py-2 text-sm hover:bg-black/5 dark:hover:bg-white/10">
-            Keep explaining
-          </button>
-          <button onClick={newSession} className="rounded-full bg-[var(--accent)] px-4 py-2 text-sm font-medium text-white">
-            New session
-          </button>
-        </div>
       </Sheet>
     </div>
   );
@@ -437,7 +449,7 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="grid size-9 place-items-center rounded-full text-zinc-500 transition hover:bg-black/[0.05] hover:text-zinc-800 dark:hover:bg-white/[0.08] dark:hover:text-zinc-200"
+      className="grid size-11 place-items-center rounded-full text-zinc-500 sm:size-9 touch:size-11 transition hover:bg-black/[0.05] hover:text-zinc-800 dark:hover:bg-white/[0.08] dark:hover:text-zinc-200"
     >
       {children}
     </button>

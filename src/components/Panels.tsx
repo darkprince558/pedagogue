@@ -29,7 +29,7 @@ export function Popover({ open, onClose, children, className = "" }: { open: boo
   return (
     <div
       ref={ref}
-      className={`absolute z-30 mt-2 rounded-2xl border border-black/5 bg-white/90 p-4 shadow-xl shadow-black/10 backdrop-blur-xl dark:border-white/10 dark:bg-zinc-900/90 dark:shadow-black/40 ${className}`}
+      className={`absolute z-30 mt-2 max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-black/5 bg-white/90 p-4 shadow-xl shadow-black/10 backdrop-blur-xl max-sm:fixed max-sm:left-[max(0.75rem,env(safe-area-inset-left))] max-sm:right-[max(0.75rem,env(safe-area-inset-right))] max-sm:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)] max-sm:mt-0 max-sm:translate-x-0 dark:border-white/10 dark:bg-zinc-900/90 dark:shadow-black/40 ${className}`}
     >
       {children}
     </div>
@@ -55,7 +55,7 @@ function Slider({ label, value, display, max, onChange, ticks }: { label: string
 
 export function PersonaControls({ persona, setPersona }: { persona: Persona; setPersona: (p: Partial<Persona>) => void }) {
   return (
-    <div className="flex w-[19rem] flex-col gap-5">
+    <div className="flex w-full flex-col gap-4 sm:w-[19rem] sm:gap-5">
       <Slider
         label="Listener age"
         value={persona.ageIndex}
@@ -76,14 +76,14 @@ export function PersonaControls({ persona, setPersona }: { persona: Persona; set
         value={persona.topic}
         onChange={(e) => setPersona({ topic: e.target.value })}
         placeholder="Topic (optional), e.g. Bayes' theorem"
-        className="w-full rounded-xl bg-black/[0.04] px-3 py-2 text-sm outline-none placeholder:text-zinc-400 focus:ring-2 focus:ring-[var(--accent)]/40 dark:bg-white/[0.06]"
+        className="min-h-11 w-full rounded-xl bg-black/[0.04] px-3 py-2 text-base outline-none sm:min-h-0 touch:min-h-11 sm:text-sm placeholder:text-zinc-400 focus:ring-2 focus:ring-[var(--accent)]/40 dark:bg-white/[0.06]"
       />
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-black/[0.04] p-1 text-sm dark:bg-white/[0.06]">
         {(["explain", "quiz"] as const).map((m) => (
           <button
             key={m}
             onClick={() => setPersona({ mode: m })}
-            className={`rounded-lg py-1.5 transition ${persona.mode === m ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-500"}`}
+            className={`min-h-11 rounded-lg transition sm:min-h-0 touch:min-h-11 sm:py-1.5 ${persona.mode === m ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-500"}`}
           >
             {m === "explain" ? "Explain" : "Teach-back quiz"}
           </button>
@@ -110,7 +110,7 @@ export function SettingsControls({
   engine: string;
 }) {
   return (
-    <div className="flex w-72 flex-col gap-4 text-sm">
+    <div className="flex w-full flex-col gap-3 text-sm sm:w-72 sm:gap-4">
       <div>
         <div className="mb-1.5 font-medium">Appearance</div>
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/[0.04] p-1 dark:bg-white/[0.06]">
@@ -118,7 +118,7 @@ export function SettingsControls({
             <button
               key={t}
               onClick={() => update({ theme: t })}
-              className={`rounded-lg py-1.5 capitalize transition ${settings.theme === t ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-500"}`}
+              className={`min-h-11 rounded-lg capitalize transition sm:min-h-0 touch:min-h-11 sm:py-1.5 ${settings.theme === t ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-500"}`}
             >
               {t}
             </button>
@@ -127,15 +127,14 @@ export function SettingsControls({
       </div>
       <div>
         <div className="mb-1.5 font-medium">Accent</div>
-        <div className="flex gap-2">
+        <div className="-mx-2 flex sm:mx-0 sm:gap-2 touch:-mx-2 touch:gap-0">
           {(Object.keys(ACCENTS) as Accent[]).map((a) => (
-            <button
-              key={a}
-              onClick={() => update({ accent: a })}
-              aria-label={a}
-              className={`size-7 rounded-full transition ${settings.accent === a ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900" : ""}`}
-              style={{ backgroundColor: ACCENTS[a], ["--tw-ring-color" as string]: ACCENTS[a] }}
-            />
+            <button key={a} onClick={() => update({ accent: a })} aria-label={a} className="grid size-11 place-items-center sm:size-7 touch:size-11">
+              <span
+                className={`size-7 rounded-full transition ${settings.accent === a ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900" : ""}`}
+                style={{ backgroundColor: ACCENTS[a], ["--tw-ring-color" as string]: ACCENTS[a] }}
+              />
+            </button>
           ))}
         </div>
       </div>
@@ -147,7 +146,7 @@ export function SettingsControls({
         </div>
         <div>Speech: {{ deepgram: "Deepgram (streaming)", webspeech: "Browser speech", whisper: "Whisper", none: "Not available, type instead" }[engine]}</div>
         <div>Accounts: {config?.auth ? "Google sign-in" : "Not configured"}</div>
-        <Link href="/privacy" className="inline-block pt-1 text-[var(--accent)] hover:underline">
+        <Link href="/privacy" className="inline-flex min-h-11 items-center text-[var(--accent)] hover:underline sm:min-h-0 touch:min-h-11 sm:pt-1">
           Privacy &amp; data retention
         </Link>
       </div>
@@ -157,10 +156,11 @@ export function SettingsControls({
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between">
+    <label className="flex min-h-11 cursor-pointer items-center justify-between sm:min-h-0 touch:min-h-11">
       <span>{label}</span>
       <button
         role="switch"
+        aria-label={label}
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={`relative h-6 w-10 rounded-full transition ${checked ? "bg-[var(--accent)]" : "bg-zinc-300 dark:bg-zinc-700"}`}
@@ -174,18 +174,18 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 export function AccountControls({ config }: { config: AppConfig | null }) {
   if (!config?.auth) {
     return (
-      <p className="w-64 text-sm text-zinc-500">
+      <p className="w-full text-sm text-zinc-500 sm:w-64">
         Google sign-in isn&apos;t configured on this server yet. Sessions aren&apos;t saved; everything stays in this tab.
       </p>
     );
   }
   if (!config.user) {
     return (
-      <div className="flex w-64 flex-col gap-3 text-sm">
+      <div className="flex w-full flex-col gap-3 text-sm sm:w-64">
         <p className="text-zinc-500">Sign in to save sessions and get a higher daily limit.</p>
         <button
           onClick={() => signIn("google")}
-          className="rounded-xl bg-zinc-900 py-2 font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900"
+          className="min-h-11 rounded-xl bg-zinc-900 font-medium sm:min-h-9 touch:min-h-11 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900"
         >
           Continue with Google
         </button>
@@ -193,22 +193,36 @@ export function AccountControls({ config }: { config: AppConfig | null }) {
     );
   }
   return (
-    <div className="flex w-64 flex-col gap-1 text-sm">
+    <div className="flex w-full flex-col gap-1 text-sm sm:w-64">
       <div className="mb-2">
         <div className="font-medium">{config.user.name}</div>
         <div className="text-xs text-zinc-500">{config.user.email}</div>
       </div>
-      <Link href="/sessions" className="rounded-lg px-2 py-1.5 hover:bg-black/5 dark:hover:bg-white/10">
+      <Link href="/sessions" className="flex min-h-11 items-center rounded-lg px-2 hover:bg-black/5 sm:min-h-9 touch:min-h-11 dark:hover:bg-white/10">
         Saved sessions
       </Link>
-      <button onClick={() => signOut()} className="rounded-lg px-2 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/10">
+      <button onClick={() => signOut()} className="min-h-11 rounded-lg px-2 text-left hover:bg-black/5 sm:min-h-9 touch:min-h-11 dark:hover:bg-white/10">
         Sign out
       </button>
     </div>
   );
 }
 
-export function Sheet({ open, onClose, title, children, side = "right" }: { open: boolean; onClose: () => void; title: string; children: ReactNode; side?: "right" | "center" }) {
+export function Sheet({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+  side = "right",
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  side?: "right" | "center";
+}) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -222,17 +236,20 @@ export function Sheet({ open, onClose, title, children, side = "right" }: { open
       <div
         className={
           side === "right"
-            ? "relative ml-auto flex h-full w-full max-w-md flex-col bg-white shadow-2xl dark:bg-zinc-900"
-            : "relative m-auto flex max-h-[90dvh] w-[min(42rem,calc(100%-2rem))] flex-col rounded-3xl bg-white shadow-2xl dark:bg-zinc-900"
+            ? "relative ml-auto flex h-full w-full max-w-md flex-col bg-white pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] shadow-2xl dark:bg-zinc-900"
+            : "relative m-auto flex max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[min(42rem,calc(100%-1.5rem))] flex-col rounded-3xl bg-white shadow-2xl dark:bg-zinc-900"
         }
       >
-        <div className="flex items-center justify-between px-6 pb-2 pt-5">
-          <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="rounded-full p-1.5 text-zinc-500 hover:bg-black/5 dark:hover:bg-white/10">
+        <div className="flex items-center justify-between gap-2 pb-2 pl-5 pr-2 pt-3 sm:pl-6 sm:pr-4 sm:pt-4">
+          <h2 className="truncate text-lg font-semibold tracking-tight">{title}</h2>
+          <button onClick={onClose} aria-label="Close" className="grid size-11 shrink-0 place-items-center rounded-full text-zinc-500 hover:bg-black/5 sm:size-9 touch:size-11 dark:hover:bg-white/10">
             <CloseIcon className="size-5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">{children}</div>
+        <div className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6 ${footer ? "pb-4" : "pb-6"}`}>{children}</div>
+        {footer && (
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-black/5 px-5 py-3 sm:px-6 dark:border-white/10">{footer}</div>
+        )}
       </div>
     </div>
   );
@@ -306,7 +323,7 @@ export function SummaryBody({
 }) {
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-4 gap-2 text-center">
+      <div className="grid grid-cols-4 gap-1.5 text-center sm:gap-2">
         <Stat label="Turns" value={String(stats.turns)} />
         <Stat label="Avg pace" value={stats.avgWpm ? `${stats.avgWpm}` : "–"} unit={stats.avgWpm ? "wpm" : ""} />
         <Stat label="Fillers" value={String(stats.fillers)} />
@@ -329,7 +346,7 @@ export function SummaryBody({
           <section>
             <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400">Your explanation, sharpened</h3>
             <p className="rounded-2xl bg-black/[0.03] p-4 text-[15px] leading-relaxed dark:bg-white/[0.05]">{summary.sharpened}</p>
-            <button onClick={() => navigator.clipboard?.writeText(summary.sharpened)} className="mt-1.5 text-xs text-[var(--accent)] hover:underline">
+            <button onClick={() => navigator.clipboard?.writeText(summary.sharpened)} className="-ml-2 mt-0.5 min-h-11 px-2 text-xs text-[var(--accent)] hover:underline sm:mt-1 sm:min-h-0 touch:min-h-11 sm:py-0.5">
               Copy
             </button>
           </section>
@@ -384,7 +401,7 @@ function List({ title, items }: { title: string; items: string[] }) {
 
 function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
   return (
-    <div className="rounded-2xl bg-black/[0.03] px-2 py-3 dark:bg-white/[0.05]">
+    <div className="rounded-2xl bg-black/[0.03] px-1 py-3 sm:px-2 dark:bg-white/[0.05]">
       <div className="text-lg font-semibold">
         {value} {unit && <span className="text-xs font-normal text-zinc-400">{unit}</span>}
       </div>

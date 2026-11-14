@@ -11,7 +11,7 @@ export function DeleteAllButton() {
         await fetch("/api/sessions", { method: "DELETE" });
         router.refresh();
       }}
-      className="mt-8 text-sm text-rose-600 hover:underline"
+      className="mt-6 inline-flex min-h-11 items-center text-sm text-rose-600 hover:underline"
     >
       Delete all sessions
     </button>
@@ -28,7 +28,7 @@ export function DeleteButton({ id }: { id: string }) {
         router.push("/sessions");
         router.refresh();
       }}
-      className="text-sm text-rose-600 hover:underline"
+      className="inline-flex min-h-11 shrink-0 items-center px-2 text-sm text-rose-600 hover:underline"
     >
       Delete
     </button>

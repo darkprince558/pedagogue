@@ -9,8 +9,8 @@ import { DeleteButton } from "../SessionActions";
 
 export default function SessionPage({ params }: PageProps<"/sessions/[id]">) {
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16">
-      <Link href="/sessions" className="text-sm text-[var(--accent)] hover:underline">
+    <main className="mx-auto max-w-2xl px-[max(1.25rem,env(safe-area-inset-left))] pb-[max(3rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 sm:py-16">
+      <Link href="/sessions" className="-ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--accent)] hover:underline">
         ← Saved sessions
       </Link>
       <Suspense fallback={<p className="mt-6 text-sm text-zinc-500">Loading…</p>}>
@@ -29,9 +29,9 @@ async function SessionDetail({ params }: { params: Promise<{ id: string }> }) {
   const summary = s.summary as Summary | null;
   return (
     <>
-      <div className="mt-6 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">{s.title || "Untitled session"}</h1>
+      <div className="mt-4 flex items-start justify-between gap-3 sm:mt-6 sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold sm:text-3xl tracking-tight">{s.title || "Untitled session"}</h1>
           <p className="mt-1 text-sm text-zinc-500">
             {new Date(s.updated_at).toLocaleString()} · Listener: {personaName(persona)}
           </p>

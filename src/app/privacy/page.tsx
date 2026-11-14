@@ -6,11 +6,11 @@ export const metadata: Metadata = { title: "Privacy · Pedagogue" };
 
 export default function PrivacyPage() {
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16 text-[15px] leading-relaxed text-zinc-700 dark:text-zinc-300">
-      <Link href="/" className="text-sm text-[var(--accent)] hover:underline">
+    <main className="mx-auto max-w-2xl px-[max(1.25rem,env(safe-area-inset-left))] pb-[max(3rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 sm:py-16 text-[15px] leading-relaxed text-zinc-700 dark:text-zinc-300">
+      <Link href="/" className="-ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--accent)] hover:underline">
         ← Back
       </Link>
-      <h1 className="mt-6 text-3xl font-semibold tracking-tight text-zinc-900 dark:text-white">Privacy &amp; data retention</h1>
+      <h1 className="mt-4 text-2xl font-semibold sm:mt-6 sm:text-3xl tracking-tight text-zinc-900 dark:text-white">Privacy &amp; data retention</h1>
       <p className="mt-2 text-sm text-zinc-500">Plain-language summary of what happens to what you say.</p>
 
       <Section title="Your voice">

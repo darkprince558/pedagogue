@@ -1,6 +1,10 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Phones held sideways: too short to stack the orb above the question. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 500px));
+/* Finger-sized hit areas even when a sideways phone crosses the sm breakpoint. */
+@custom-variant touch (@media (pointer: coarse));
 
 @theme inline {
   --font-sans: var(--font-geist-sans);
@@ -19,14 +23,39 @@
 body {
   font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  background: #fbfbfd;
+  color: #18181b;
 }
 
+:root.dark body {
+  background: #000;
+  color: #f4f4f5;
+}
+
+/* Unlayered so it overrides the Orb button's own size utilities; sized from both axes so it never crowds the text. */
+.orb-slot {
+  --orb-size: clamp(8rem, min(58vw, 34dvh), 16rem);
+  flex-shrink: 0;
+}
+.orb-slot > button {
+  width: var(--orb-size);
+  height: var(--orb-size);
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .orb-slot {
+    --orb-size: clamp(6.5rem, min(34vw, 46dvh), 14rem);
+  }
+}
+
+/* The visible track stays 4px; the element itself is tall enough to grab with a thumb. */
 input[type="range"] {
   appearance: none;
-  height: 4px;
+  height: 28px;
   border-radius: 9999px;
-  background: color-mix(in srgb, currentColor 14%, transparent);
+  background: linear-gradient(color-mix(in srgb, currentColor 14%, transparent), color-mix(in srgb, currentColor 14%, transparent))
+    center / 100% 4px no-repeat;
   accent-color: var(--accent);
+  touch-action: pan-y;
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -46,4 +75,18 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 9999px;
   background: #fff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+
+@media (pointer: coarse) {
+  input[type="range"] {
+    height: 44px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    width: 28px;
+    height: 28px;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 28px;
+    height: 28px;
+  }
 }
