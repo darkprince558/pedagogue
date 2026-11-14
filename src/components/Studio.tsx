@@ -9,7 +9,8 @@ import { useSettings } from "@/lib/settings";
 import { pickEngine, speak, stopSpeaking, useDictation, type Engine } from "@/lib/stt";
 import type { AppConfig, Meta, Summary, Turn } from "@/lib/types";
 import Composer from "./Composer";
-import Orb, { type OrbMode } from "./Orb";
+import { haptic } from "@/lib/motion";
+import Orb, { comprehensionColor, type OrbMode } from "./Orb";
 import Thinking from "./Thinking";
 import {
   AccountControls,
@@ -211,6 +212,7 @@ export default function Studio() {
 
   const sendDraft = useCallback(() => {
     if (!draft.trim() || asking) return;
+    haptic("tap");
     commit(draft, null, false);
     setDraft("");
   }, [draft, asking, commit]);
@@ -306,12 +308,15 @@ export default function Studio() {
       {/* Equal side columns keep the persona chip on the true centre line; on phones the actions split two and two. */}
       <header className="relative z-20 grid grid-cols-[6.5rem_minmax(0,1fr)_6.5rem] items-center gap-1 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-2 sm:px-6 sm:py-3">
         <div className="flex min-w-0 items-center justify-self-start">
-          <div className="hidden whitespace-nowrap text-[15px] font-semibold tracking-tight sm:block">Pedagogue</div>
+          <div className="brand hidden items-center gap-2 whitespace-nowrap text-[15px] font-semibold tracking-tight sm:flex" style={brandTint(mode, comprehension)}>
+            <span className="brand-mark" aria-hidden />
+            Pedagogue
+          </div>
           <IconButton label="Transcript" onClick={() => setTranscriptOpen(true)} className="sm:hidden">
             <TranscriptIcon className="size-5" />
           </IconButton>
           {turns.length > 0 && (
-            <button onClick={endSession} className="min-h-11 rounded-full px-2 text-sm font-medium text-[var(--accent)] sm:hidden">
+            <button onClick={endSession} className="press min-h-11 rounded-full px-2 text-sm font-medium text-[var(--accent)] sm:hidden">
               Finish
             </button>
           )}
@@ -321,7 +326,7 @@ export default function Studio() {
           <button
             data-popover-trigger
             onClick={() => setPanel(panel === "persona" ? null : "persona")}
-            className="flex min-h-11 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-black/[0.04] px-3.5 text-sm transition hover:bg-black/[0.07] sm:min-h-0 touch:min-h-11 sm:px-3.5 sm:py-1.5 dark:bg-white/[0.08] dark:hover:bg-white/[0.12]"
+            className="press flex min-h-11 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-black/[0.04] px-3.5 text-sm hover:bg-black/[0.07] sm:min-h-0 touch:min-h-11 sm:px-3.5 sm:py-1.5 dark:bg-white/[0.08] dark:hover:bg-white/[0.12]"
           >
             <span className="hidden text-zinc-500 sm:inline">Talking to</span>
             <span className="truncate font-medium">{personaName(persona)}</span>
@@ -335,7 +340,7 @@ export default function Studio() {
 
         <div className="flex items-center gap-0.5 justify-self-end sm:gap-1">
           {turns.length > 0 && (
-            <button onClick={endSession} className="hidden min-h-11 rounded-full px-3 text-sm font-medium sm:mr-1 sm:block sm:min-h-0 touch:min-h-11 sm:py-1.5 text-[var(--accent)] hover:bg-black/[0.04] dark:hover:bg-white/[0.08]">
+            <button onClick={endSession} className="press hidden min-h-11 rounded-full px-3 text-sm font-medium sm:mr-1 sm:block sm:min-h-0 touch:min-h-11 sm:py-1.5 text-[var(--accent)] hover:bg-black/[0.04] dark:hover:bg-white/[0.08]">
               Finish
             </button>
           )}
@@ -346,7 +351,7 @@ export default function Studio() {
             <IconButton label="Settings" onClick={() => setPanel(panel === "settings" ? null : "settings")}>
               <SettingsIcon className="size-5" />
             </IconButton>
-            <Popover open={panel === "settings"} onClose={() => setPanel(null)} className="right-0">
+            <Popover open={panel === "settings"} onClose={() => setPanel(null)} className="right-0" origin="top right">
               <SettingsControls settings={settings} update={updateSettings} config={config} engine={dict.engine} />
             </Popover>
           </div>
@@ -359,7 +364,7 @@ export default function Studio() {
                 <UserIcon className="size-5" />
               )}
             </IconButton>
-            <Popover open={panel === "account"} onClose={() => setPanel(null)} className="right-0">
+            <Popover open={panel === "account"} onClose={() => setPanel(null)} className="right-0" origin="top right">
               <AccountControls config={config} />
             </Popover>
           </div>
@@ -462,10 +467,10 @@ export default function Studio() {
         side="center"
         footer={
           <>
-            <button onClick={() => setSummaryOpen(false)} className="min-h-11 rounded-full px-4 text-sm hover:bg-black/5 sm:min-h-9 touch:min-h-11 dark:hover:bg-white/10">
+            <button onClick={() => setSummaryOpen(false)} className="press min-h-11 rounded-full px-4 text-sm hover:bg-black/5 sm:min-h-9 touch:min-h-11 dark:hover:bg-white/10">
               Keep explaining
             </button>
-            <button onClick={newSession} className="min-h-11 rounded-full bg-[var(--accent)] px-4 text-sm font-medium text-white sm:min-h-9 touch:min-h-11">
+            <button onClick={newSession} className="press min-h-11 rounded-full bg-[var(--accent)] px-4 text-sm font-medium text-white sm:min-h-9 touch:min-h-11">
               New session
             </button>
           </>
@@ -477,6 +482,13 @@ export default function Studio() {
   );
 }
 
+/** Tints the header mark with the orb's current state colour; neutral glass when idle. */
+function brandTint(mode: OrbMode, comprehension: number | null): React.CSSProperties | undefined {
+  const tint =
+    mode === "listening" ? "hsl(142 70% 48%)" : mode === "asking" ? "hsl(28 96% 56%)" : comprehension !== null ? comprehensionColor(comprehension) : null;
+  return tint ? ({ "--mark-tint": tint } as React.CSSProperties) : undefined;
+}
+
 function IconButton({ label, onClick, children, className = "" }: { label: string; onClick: () => void; children: React.ReactNode; className?: string }) {
   return (
     <button
@@ -484,7 +496,7 @@ function IconButton({ label, onClick, children, className = "" }: { label: strin
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`${className} grid size-11 place-items-center rounded-full text-zinc-500 sm:size-9 touch:size-11 transition hover:bg-black/[0.05] hover:text-zinc-800 dark:hover:bg-white/[0.08] dark:hover:text-zinc-200`}
+      className={`${className} grid size-11 place-items-center rounded-full text-zinc-500 sm:size-9 touch:size-11 press hover:bg-black/[0.05] hover:text-zinc-800 dark:hover:bg-white/[0.08] dark:hover:text-zinc-200`}
     >
       {children}
     </button>
