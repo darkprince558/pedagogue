@@ -47,6 +47,35 @@ body {
   }
 }
 
+/* Composer underline: a short resting stroke that opens to full width and picks up the accent while typing. */
+.composer-line {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: min(9rem, 40%);
+  height: 1px;
+  translate: -50% 0;
+  border-radius: 1px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  transition:
+    width 0.35s var(--ease-out, ease-out),
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+.composer:focus-within .composer-line,
+.composer[data-filled] .composer-line {
+  width: 100%;
+  background: linear-gradient(90deg, transparent, var(--accent) 18%, var(--accent) 82%, transparent);
+}
+.composer:focus-within .composer-line {
+  box-shadow: 0 0 14px 0.5px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-line {
+    transition: none;
+  }
+}
+
 /* Shared by the native thumb and the tick layout in <Slider> so stops and labels line up exactly. */
 :root {
   --thumb: 24px;

@@ -8,6 +8,7 @@ import { DEFAULT_PERSONA, isChild, personaName, targetGrade, type Persona } from
 import { useSettings } from "@/lib/settings";
 import { pickEngine, speak, stopSpeaking, useDictation, type Engine } from "@/lib/stt";
 import type { AppConfig, Meta, Summary, Turn } from "@/lib/types";
+import Composer from "./Composer";
 import Orb, { type OrbMode } from "./Orb";
 import Thinking from "./Thinking";
 import {
@@ -21,7 +22,7 @@ import {
   TranscriptList,
   type SessionStats,
 } from "./Panels";
-import { ChevronIcon, SendIcon, SettingsIcon, TranscriptIcon, UserIcon } from "./icons";
+import { ChevronIcon, SettingsIcon, TranscriptIcon, UserIcon } from "./icons";
 
 const uid = () => crypto.randomUUID();
 const toMessages = (turns: Turn[]) =>
@@ -54,6 +55,10 @@ export default function Studio() {
   const spec = useRef<Generation | null>(null);
   const active = useRef<Generation | null>(null);
   const dict = useDictation(preferredEngine);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  // The orb reads one stable level ref; it carries the mic level while listening and a decaying pulse per keystroke while typing.
+  const orbLevel = useRef(0);
+  const typingPulse = useRef(0);
 
   useEffect(() => {
     fetch("/api/config")
@@ -82,7 +87,23 @@ export default function Studio() {
   const lastUser = [...turns].reverse().find((t): t is Extract<Turn, { role: "user" }> => t.role === "user");
   const comprehension = live?.meta?.u ?? lastListener?.meta?.u ?? null;
   const asking = !!live && !live.done;
-  const mode: OrbMode = dict.listening ? "listening" : asking || finishing || dict.transcribing ? "asking" : "idle";
+  const typing = !!draft.trim() && !asking;
+  const mode: OrbMode = dict.listening || typing ? "listening" : asking || finishing || dict.transcribing ? "asking" : "idle";
+
+  useEffect(() => {
+    if (!dict.listening && !typing) {
+      orbLevel.current = 0;
+      return;
+    }
+    let raf = 0;
+    const tick = () => {
+      typingPulse.current *= 0.9;
+      orbLevel.current = Math.max(dict.listening ? dict.level.current : 0, typingPulse.current);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [dict.listening, dict.level, typing]);
 
   const save = useCallback(
     async (allTurns: Turn[], extra: { summary?: Summary } = {}) => {
@@ -188,6 +209,12 @@ export default function Studio() {
     }
   }, [dict, commit]);
 
+  const sendDraft = useCallback(() => {
+    if (!draft.trim() || asking) return;
+    commit(draft, null, false);
+    setDraft("");
+  }, [draft, asking, commit]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -254,12 +281,25 @@ export default function Studio() {
   const remaining = usage ? usage.limit - usage.used : null;
   const micUnavailable = dict.engine === "none";
 
-  let hint: string;
+  let hint: React.ReactNode;
   if (dict.listening) hint = "Tap the orb when you're done";
   else if (dict.transcribing) hint = "Transcribing…";
   else if (asking || finishing) hint = "";
-  else if (micUnavailable) hint = "Voice isn't available in this browser. Type your explanation below.";
-  else hint = turns.length ? "Tap the orb to answer" : "Tap the orb and start explaining";
+  else if (typing)
+    hint = (
+      <>
+        <span className="pointer-coarse:hidden">Return to send · Shift+Return for a new line</span>
+        <span className="hidden pointer-coarse:inline">Tap the orb or Send to send</span>
+      </>
+    );
+  else if (micUnavailable) hint = "Voice isn't available in this browser. Type your explanation above.";
+  else
+    hint = (
+      <>
+        {turns.length ? "Tap the orb to answer" : "Tap the orb and start explaining"}
+        <span className="hidden pointer-fine:inline"> · or press space</span>
+      </>
+    );
 
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-[#fbfbfd] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-zinc-900 transition-colors dark:bg-black dark:text-zinc-100">
@@ -315,15 +355,15 @@ export default function Studio() {
         </div>
       </header>
 
-      <main className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 short:flex-row short:gap-10">
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto px-6 short:flex-row short:gap-10">
         <div className="orb-slot">
         <Orb
           mode={mode}
           comprehension={comprehension}
-          level={dict.level}
-          onClick={toggleMic}
-          disabled={micUnavailable || asking || finishing || dict.transcribing}
-          label={dict.listening ? "Stop and send" : "Start talking"}
+          level={orbLevel}
+          onClick={typing && !dict.listening ? sendDraft : toggleMic}
+          disabled={(micUnavailable && !typing) || asking || finishing || dict.transcribing}
+          label={dict.listening ? "Stop and send" : typing ? "Send" : "Start talking"}
         />
         </div>
 
@@ -362,10 +402,18 @@ export default function Studio() {
             </div>
           )}
 
-          <p className="mt-4 text-sm text-zinc-400 short:mt-2">
-            {hint}
-            {hint.startsWith("Tap the orb") && <span className="hidden pointer-fine:inline"> · or press space</span>}
-          </p>
+          <div className={`mt-5 w-full flex justify-center short:mt-3 ${dict.listening || finishing ? "invisible" : ""}`}>
+            <Composer
+              value={draft}
+              onChange={setDraft}
+              onSubmit={sendDraft}
+              onKeystroke={() => (typingPulse.current = Math.min(0.6, typingPulse.current + 0.3))}
+              disabled={asking}
+              inputRef={composerRef}
+            />
+          </div>
+
+          <p className="mt-3 min-h-5 text-sm text-zinc-400 short:mt-2">{hint}</p>
           {(notice || dict.error) && (
             <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">
               {notice === "limit" ? (
@@ -387,30 +435,6 @@ export default function Studio() {
             {remaining} free question{remaining === 1 ? "" : "s"} left today
           </p>
         )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            commit(draft, null, false);
-            setDraft("");
-          }}
-          className="flex w-full max-w-xl items-center gap-2 rounded-full bg-black/[0.04] py-1 pl-5 pr-1 transition sm:py-1.5 sm:pr-1.5 focus-within:bg-black/[0.06] focus-within:ring-2 focus-within:ring-[var(--accent)]/30 dark:bg-white/[0.07]"
-        >
-          <input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Or type your explanation…"
-            className="min-w-0 flex-1 self-stretch bg-transparent text-base outline-none placeholder:text-zinc-400 sm:text-[15px]"
-            aria-label="Type your explanation"
-          />
-          <button
-            type="submit"
-            disabled={!draft.trim() || asking}
-            aria-label="Send"
-            className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-white transition disabled:opacity-25 sm:size-8 touch:size-11"
-          >
-            <SendIcon className="size-4" />
-          </button>
-        </form>
         <Link href="/privacy" className="inline-flex min-h-11 items-center px-3 text-[11px] text-zinc-400 hover:text-zinc-600 sm:min-h-0 sm:py-1 touch:min-h-11 dark:hover:text-zinc-300">
           Privacy
         </Link>
