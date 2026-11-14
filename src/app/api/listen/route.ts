@@ -1,41 +1,37 @@
-import { activeProvider, streamText, type ChatMessage } from "@/lib/llm";
-import { offlineListenerText, offlineStream } from "@/lib/offline";
-import { DEFAULT_PERSONA, systemPrompt, type Persona } from "@/lib/persona";
-import { consumeTurn } from "@/lib/usage";
+import { charge, guard, refundOnError } from "@/server/guard";
+import { readJson, route, tooMany } from "@/server/http";
+import { activeProvider } from "@/server/providers/llm";
+import { hasRemaining, secondsUntilReset, subjectOf } from "@/server/quota";
+import { ListenBody } from "@/server/schemas";
+import { listenerReply } from "@/server/services/listener";
 
-const MAX_MESSAGES = 60;
-
-export async function POST(request: Request) {
-  const body = (await request.json()) as { persona?: Persona; messages?: ChatMessage[]; speculative?: boolean };
-  const persona = { ...DEFAULT_PERSONA, ...body.persona };
-  const all = (body.messages ?? []).filter((m) => m.content?.trim());
-  if (!all.length || all[all.length - 1].role !== "user") {
-    return Response.json({ error: "Expected a trailing user message." }, { status: 400 });
-  }
-  // Keep the opening of the session plus the most recent turns so memory survives long sessions.
-  const messages = all.length > MAX_MESSAGES ? [...all.slice(0, 4), ...all.slice(-(MAX_MESSAGES - 4))] : all;
-
+/**
+ * Streams the listener's reply: one JSON header line, then the question.
+ * Speculative requests (pre-generation while the user talks) draw from a separate, larger daily
+ * budget and are refused once the turn cap is spent; adopting one charges a turn via /api/usage.
+ */
+export const POST = route(async (request) => {
+  const [body, identity] = await Promise.all([readJson(request, ListenBody), guard(request, "listen")]);
   const provider = activeProvider();
-  const headers: Record<string, string> = { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" };
+  const headers: Record<string, string> = {
+    "Content-Type": "text/plain; charset=utf-8",
+    "Cache-Control": "no-store, no-transform",
+    "X-Accel-Buffering": "no",
+  };
 
-  // Speculative requests (pre-generation while the user is talking) are only counted if adopted, via /api/usage.
-  if (provider && !body.speculative) {
-    const usage = await consumeTurn();
-    if (!usage) return Response.json({ error: "limit", message: "You've reached today's free limit." }, { status: 429 });
-    headers["X-Usage"] = `${usage.used}/${usage.limit}`;
+  let refund: (() => void) | undefined;
+  if (provider) {
+    if (body.speculative) {
+      if (!hasRemaining("turn", subjectOf(identity))) throw tooMany(secondsUntilReset(), "daily_limit", "You've reached today's free limit.");
+      ({ refund } = await charge(request, identity, "speculative", { llm: true }));
+    } else {
+      const charged = await charge(request, identity, "turn", { llm: true });
+      refund = charged.refund;
+      headers["X-Usage"] = `${charged.usage.used}/${charged.usage.limit}`;
+    }
   }
 
-  if (!provider) {
-    headers["X-Listener"] = "offline";
-    return new Response(offlineStream(offlineListenerText(persona, messages)), { headers });
-  }
-
-  try {
-    const stream = await streamText(provider, systemPrompt(persona), messages, request.signal);
-    headers["X-Listener"] = provider;
-    return new Response(stream, { headers });
-  } catch (err) {
-    console.error(err);
-    return Response.json({ error: "llm", message: err instanceof Error ? err.message : "LLM request failed" }, { status: 502 });
-  }
-}
+  const reply = await refundOnError(refund, () => listenerReply(provider, body.persona, body.messages, request.signal));
+  headers["X-Listener"] = reply.source;
+  return new Response(reply.stream, { headers });
+});

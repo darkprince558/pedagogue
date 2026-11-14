@@ -1,15 +1,20 @@
-import { authEnabled, currentUser } from "@/auth";
-import { activeProvider } from "@/lib/llm";
-import { readUsage } from "@/lib/usage";
+import { authEnabled } from "@/auth";
+import { json, route } from "@/server/http";
+import { ensureAnonId, resolveIdentity } from "@/server/identity";
+import { activeProvider } from "@/server/providers/llm";
+import { deepgramEnabled, whisperEnabled } from "@/server/providers/stt";
+import { readUsage, subjectOf } from "@/server/quota";
 
-export async function GET() {
+/** Public feature flags plus the caller's own account and allowance. Never includes secrets. */
+export const GET = route(async (request) => {
   const provider = activeProvider();
-  const [user, usage] = await Promise.all([currentUser(), readUsage()]);
-  return Response.json({
+  const identity = await resolveIdentity(request);
+  if (!identity.user) await ensureAnonId(identity, request);
+  return json({
     llm: provider,
-    stt: { deepgram: Boolean(process.env.DEEPGRAM_API_KEY), whisper: Boolean(process.env.OPENAI_API_KEY) },
+    stt: { deepgram: deepgramEnabled(), whisper: whisperEnabled() },
     auth: authEnabled,
-    user,
-    usage: provider ? usage : null,
+    user: identity.user,
+    usage: provider ? readUsage(subjectOf(identity)) : null,
   });
-}
+});

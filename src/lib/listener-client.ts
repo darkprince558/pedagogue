@@ -77,7 +77,7 @@ export class Generation {
       });
       if (!res.ok) {
         const j = await res.json().catch(() => ({}));
-        return this.set({ done: true, limited: res.status === 429, error: j.message ?? j.error ?? `Request failed (${res.status})` });
+        return this.set({ done: true, limited: j.code === "daily_limit", error: j.error ?? `Request failed (${res.status})` });
       }
       this.set({ offline: res.headers.get("X-Listener") === "offline", usage: res.headers.get("X-Usage") });
       const reader = res.body!.getReader();

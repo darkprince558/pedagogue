@@ -1,26 +1,25 @@
-import { currentUser } from "@/auth";
 import { deleteAllSessions, listSessions, upsertSession } from "@/lib/db";
+import { config } from "@/server/config";
+import { guard } from "@/server/guard";
+import { ApiError, json, readJson, route } from "@/server/http";
+import { SaveSessionBody } from "@/server/schemas";
 
-export async function GET() {
-  const user = await currentUser();
-  if (!user) return Response.json({ sessions: [] });
-  return Response.json({
-    sessions: listSessions(user.id).map(({ id, title, created_at, updated_at }) => ({ id, title, created_at, updated_at })),
-  });
-}
+export const GET = route(async (request) => {
+  const { user } = await guard(request, "sessions");
+  if (!user) return json({ sessions: [] });
+  return json({ sessions: listSessions(user.id) });
+});
 
-export async function POST(request: Request) {
-  const user = await currentUser();
-  if (!user) return Response.json({ saved: false, reason: "signed-out" });
-  const body = await request.json();
-  if (typeof body.id !== "string" || !Array.isArray(body.turns)) return Response.json({ error: "Bad session" }, { status: 400 });
-  upsertSession(user.id, { id: body.id, title: body.title, persona: body.persona, turns: body.turns, summary: body.summary });
-  return Response.json({ saved: true });
-}
+export const POST = route(async (request) => {
+  const { user } = await guard(request, "sessions");
+  if (!user) return json({ saved: false, reason: "signed-out" });
+  const body = await readJson(request, SaveSessionBody, config.input.maxSessionBodyBytes);
+  const saved = upsertSession(user.id, { id: body.id, title: body.title, persona: body.persona, turns: body.turns, summary: body.summary });
+  return json({ saved, ...(saved ? {} : { reason: "conflict" }) });
+});
 
-export async function DELETE() {
-  const user = await currentUser();
-  if (!user) return Response.json({ error: "Not signed in" }, { status: 401 });
-  deleteAllSessions(user.id);
-  return Response.json({ ok: true });
-}
+export const DELETE = route(async (request) => {
+  const { user } = await guard(request, "sessions");
+  if (!user) throw new ApiError(401, "unauthenticated", "Not signed in.");
+  return json({ ok: true, deleted: deleteAllSessions(user.id) });
+});
