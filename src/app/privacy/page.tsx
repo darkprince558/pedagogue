@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { RETENTION_DAYS } from "@/lib/retention";
 
-export const metadata: Metadata = { title: "Privacy · Explain Back" };
+export const metadata: Metadata = { title: "Privacy · Pedagogue" };
 
 export default function PrivacyPage() {
   return (

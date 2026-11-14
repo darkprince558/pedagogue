@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Explain Back",
+  title: "Pedagogue",
   description: "Learn by explaining: talk a topic through with a listener whose age and expertise you choose.",
 };
 

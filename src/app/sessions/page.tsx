@@ -5,7 +5,7 @@ import { authEnabled, currentUser } from "@/auth";
 import { listSessions } from "@/lib/db";
 import { DeleteAllButton } from "./SessionActions";
 
-export const metadata: Metadata = { title: "Saved sessions · Explain Back" };
+export const metadata: Metadata = { title: "Saved sessions · Pedagogue" };
 
 export default function SessionsPage() {
   return (

@@ -260,7 +260,7 @@ export default function Studio() {
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-[#fbfbfd] text-zinc-900 transition-colors dark:bg-black dark:text-zinc-100">
       <header className="relative z-20 flex items-center justify-between gap-2 px-4 py-3 sm:px-6">
-        <div className="hidden whitespace-nowrap text-[15px] font-semibold tracking-tight sm:block">Explain Back</div>
+        <div className="hidden whitespace-nowrap text-[15px] font-semibold tracking-tight sm:block">Pedagogue</div>
 
         <div className="relative">
           <button

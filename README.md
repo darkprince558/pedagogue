@@ -1,4 +1,4 @@
-# Explain Back
+# Pedagogue
 
 Learn by explaining (the Feynman technique). Tap the orb and explain a concept out loud to a listener
 whose **age** and **expertise** you set with two sliders. After each turn the listener asks **one**
