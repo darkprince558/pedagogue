@@ -1,0 +1,116 @@
+/*
+ * Motion tokens: the single source of truth for durations and easings.
+ * CSS uses the custom properties directly; JS reads them through src/lib/motion.ts.
+ */
+:root {
+  /* Apple-style springs expressed as curves: fast start, long soft settle, no visible overshoot. */
+  --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* A whisper of overshoot, for small pops only. */
+  --ease-pop: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  --dur-press: 120ms;
+  --dur-fast: 180ms;
+  --dur-base: 280ms;
+  --dur-slow: 420ms;
+  --dur-theme: 560ms;
+
+  --press-scale: 0.96;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-press: 1ms;
+    --dur-fast: 1ms;
+    --dur-base: 1ms;
+    --dur-slow: 1ms;
+    --dur-theme: 1ms;
+    --press-scale: 1;
+  }
+}
+
+/* ---- Theme switch ---- */
+
+/* While the theme flips, freeze every CSS transition so the new snapshot is the final state, not a half-faded one. */
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+/* View Transitions: replace the default cross-fade with a circular reveal driven from JS. */
+html[data-theme-vt]::view-transition-old(root),
+html[data-theme-vt]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-theme-vt]::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Fallback for browsers without View Transitions: a soft colour cross-fade. */
+html.theme-fade *,
+html.theme-fade *::before,
+html.theme-fade *::after {
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow, outline-color !important;
+  transition-duration: var(--dur-theme) !important;
+  transition-timing-function: var(--ease-in-out) !important;
+}
+
+/* ---- Reusable motion primitives ---- */
+
+/* Tactile press: a quick dip on press, spring back on release. Uses the `scale` property so it composes with Tailwind transforms. */
+.press {
+  transition: scale var(--dur-base) var(--ease-pop);
+}
+.press:active:not(:disabled) {
+  scale: var(--press-scale);
+  transition-duration: var(--dur-press);
+  transition-timing-function: var(--ease-out);
+}
+
+@keyframes motion-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+}
+@keyframes motion-sheet-in-right {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes motion-sheet-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+  }
+}
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes motion-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.anim-pop-in {
+  animation: motion-pop-in var(--dur-base) var(--ease-spring) both;
+}
+.anim-sheet-right {
+  animation: motion-sheet-in-right var(--dur-slow) var(--ease-spring) both;
+}
+.anim-sheet-up {
+  animation: motion-sheet-in-up var(--dur-slow) var(--ease-spring) both;
+}
+.anim-fade-in {
+  animation: motion-fade-in var(--dur-base) var(--ease-out) both;
+}
+.anim-rise-in {
+  animation: motion-rise-in var(--dur-slow) var(--ease-spring) both;
+}

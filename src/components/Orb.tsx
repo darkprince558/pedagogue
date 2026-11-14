@@ -17,6 +17,7 @@ import {
   spring,
   type Vec3,
 } from "@/lib/orb-motion";
+import { haptic } from "@/lib/motion";
 
 export type OrbMode = "idle" | "listening" | "asking" | "waiting";
 
@@ -114,7 +115,20 @@ export default function Orb({
       if (u === null) return oklch(dark ? NEUTRAL_DARK : NEUTRAL_LIGHT);
       return oklch(hslToRgb(...comprehensionHsl(u)));
     };
-    const color = targetLch(modeRef.current === "waiting" ? "asking" : modeRef.current).map((c) => spring(c));    let askUntil = 0;
+    const color = targetLch(modeRef.current === "waiting" ? "asking" : modeRef.current).map((c) => spring(c));
+    // Follow theme flips immediately and land on the new glass tone at once, so the orb matches the reveal.
+    const themeObserver = new MutationObserver(() => {
+      const next = document.documentElement.classList.contains("dark");
+      if (next === dark) return;
+      dark = next;
+      if (modeRef.current !== "idle" || compRef.current !== null) return;
+      targetLch("idle").forEach((v, i) => {
+        color[i].x = v;
+        color[i].v = 0;
+      });
+    });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    let askUntil = 0;
     let prevRaw = modeRef.current;
 
     const lvl = spring();
@@ -133,7 +147,6 @@ export default function Orb({
     let lastRipple = -10;
     let lastPull = -10;
     let moteAcc = 0;
-    let frame = 0;
     let prevMode = modeRef.current;
     let prevGreen = compRef.current !== null && compRef.current >= 70;
     const rings: Ring[] = [];
@@ -145,8 +158,6 @@ export default function Orb({
       const dt = Math.min(1 / 30, (now - last) / 1000);
       last = now;
       time += dt;
-      if (++frame % 20 === 0) dark = document.documentElement.classList.contains("dark");
-
       const raw = modeRef.current === "waiting" ? "asking" : modeRef.current;
       if (raw === "asking" && prevRaw !== "asking") askUntil = time + MIN_ASKING_S;
       prevRaw = raw;
@@ -361,6 +372,7 @@ export default function Orb({
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      themeObserver.disconnect();
       reduceMq.removeEventListener("change", onReduce);
     };
   }, [level]);
@@ -368,7 +380,10 @@ export default function Orb({
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={() => {
+        haptic(modeRef.current === "listening" ? "stop" : "start");
+        onClick();
+      }}
       disabled={disabled}
       aria-label={label}
       title={label}
@@ -377,7 +392,7 @@ export default function Orb({
       <canvas
         ref={canvas}
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 size-[190%] -translate-x-1/2 -translate-y-1/2 transition-transform duration-300 ease-out group-hover:scale-[1.015] group-active:scale-[0.97] group-disabled:scale-100"
+        className="pointer-events-none absolute left-1/2 top-1/2 size-[190%] -translate-x-1/2 -translate-y-1/2 transition-[scale] duration-(--dur-base) ease-(--ease-pop) group-hover:scale-[1.015] group-active:scale-[0.97] group-active:duration-(--dur-press) group-active:ease-(--ease-out) group-disabled:scale-100"
       />
     </button>
   );
