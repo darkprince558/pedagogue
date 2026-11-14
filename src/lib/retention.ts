@@ -1,1 +1,3 @@
-export const RETENTION_DAYS = Number(process.env.SESSION_RETENTION_DAYS ?? 90);
+import { config } from "@/server/config";
+
+export const RETENTION_DAYS = config.retention.sessionDays;
