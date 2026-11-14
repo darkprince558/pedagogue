@@ -192,7 +192,17 @@ describe("extreme persona combos", () => {
     const claim = "Plants use sunlight to make their own food every day.";
 
     it("5-year-old PhD asks a deep question in kid phrasing", () => {
-      expect(ask(AGE5_PHD, claim)).toBe("How do you know plants use sunlight to make their own food every day? What if it didn't?");
+      expect(ask(AGE5_PHD, claim)).toBe("But how do you know plants use sunlight to make their own food every day?");
+    });
+
+    it("always asks exactly one question, for every age, expertise and mode", () => {
+      for (let ageIndex = 0; ageIndex <= 12; ageIndex++)
+        for (let expertise = 0; expertise <= 5; expertise++)
+          for (const mode of ["explain", "quiz"] as const)
+            for (const text of [claim, "Photosynthesis happens in chloroplasts.", "It works."]) {
+              const q = ask({ ...DEFAULT_PERSONA, ageIndex, expertise, mode }, text);
+              expect(q.match(/\?/g)?.length, `${ageIndex}/${expertise}/${mode}: ${q}`).toBe(1);
+            }
     });
 
     it("5-year-old PhD knows the field's terms; a 5-year-old novice doesn't", () => {

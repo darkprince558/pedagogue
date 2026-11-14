@@ -9,19 +9,19 @@ const PHRASES: Record<AgeTier, Record<Kind, (x: string) => string>> = {
   six: {
     jargon: (t) => `What's "${t}"?`,
     why: (c) => `You said ${c}. Why?`,
-    deep: (c) => `How do you know ${c}? What if it didn't?`,
+    deep: (c) => `But how do you know ${c}?`,
     example: () => "Can you show me with a toy or something?",
   },
   middle: {
     jargon: (t) => `What does "${t}" mean?`,
     why: (c) => `You said ${c}. But why?`,
-    deep: (c) => `How do we know ${c}? What if it was different?`,
+    deep: (c) => `How do we know ${c}, and what if it was different?`,
     example: () => "Can you give me an example?",
   },
   high: {
     jargon: (t) => `Wait, what's "${t}"?`,
     why: (c) => `Okay, but why is it that ${c}?`,
-    deep: (c) => `How do we actually know ${c}? Is there a case where it breaks?`,
+    deep: (c) => `How do we actually know ${c}, and is there a case where it breaks?`,
     example: () => "Got an example?",
   },
   adult: {
@@ -48,7 +48,7 @@ export function offlineListenerText(p: Persona, history: { role: string; content
   const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s);
 
   let q: string;
-  if (p.mode === "quiz" && claim) q = kid ? `So ${lower(claim)}? Is that right?` : `Let me check: ${lower(claim)}. What would change if that weren't true?`;
+  if (p.mode === "quiz" && claim) q = kid ? `So ${lower(claim)}, is that right?` : `Let me check: ${lower(claim)}. What would change if that weren't true?`;
   else if (jargon.length) q = phrase.jargon(jargon[0]);
   else if (claim && profile.expertiseBand === "expert") q = phrase.deep(lower(claim));
   else if (claim && (profile.expertiseBand === "informed" || userTurns % 2 === 1)) q = phrase.why(lower(claim));
