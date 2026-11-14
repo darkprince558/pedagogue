@@ -43,6 +43,14 @@ export default function Studio() {
   const [live, setLive] = useState<GenState | null>(null);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  // Seconds left on a short-term rate limit (429 without code "daily_limit"); counts down to zero.
+  const [coolSecs, setCoolSecs] = useState(0);
+  const cooling = coolSecs > 0;
+  useEffect(() => {
+    if (!coolSecs) return;
+    const t = setTimeout(() => setCoolSecs((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [coolSecs]);
   const [finishing, setFinishing] = useState(false);
   const [usage, setUsage] = useState<{ used: number; limit: number } | null>(null);
   const [panel, setPanel] = useState<"persona" | "settings" | "account" | null>(null);
@@ -123,7 +131,7 @@ export default function Studio() {
   const commit = useCallback(
     (raw: string, durationMs: number | null, voice: boolean) => {
       const text = raw.trim();
-      if (!text || asking) return;
+      if (!text || asking || cooling) return;
       setNotice(null);
       stopSpeaking();
       const metrics = analyze(text, durationMs, targetGrade(persona));
@@ -137,8 +145,15 @@ export default function Studio() {
         g = spec.current;
         // Pre-generated while the user talked: count it now that it's actually used.
         fetch("/api/usage", { method: "POST" })
-          .then((r) => r.json())
-          .then((j) => j.usage && setUsage(j.usage))
+          .then(async (r) => {
+            const j = await r.json().catch(() => ({}));
+            if (r.status === 429) {
+              if (j.code === "daily_limit") setNotice("limit");
+              else setCoolSecs(Math.min(120, Math.max(1, Math.ceil(Number(r.headers.get("Retry-After")) || 5))));
+              return;
+            }
+            if (j.usage) setUsage(j.usage);
+          })
           .catch(() => {});
       } else {
         spec.current?.abort();
@@ -179,7 +194,7 @@ export default function Studio() {
         if (settings.speak) speak(s.question, isChild(persona) ? { pitch: 1.35, rate: 0.95 } : { pitch: 1, rate: 1 });
       });
     },
-    [asking, persona, turns, save, settings.speak],
+    [asking, cooling, persona, turns, save, settings.speak],
   );
 
   // Pre-generate the next question from what's been said so far whenever the speaker pauses.
@@ -211,22 +226,42 @@ export default function Studio() {
   }, [dict, commit]);
 
   const sendDraft = useCallback(() => {
-    if (!draft.trim() || asking) return;
+    if (!draft.trim() || asking || cooling) return;
     haptic("tap");
     commit(draft, null, false);
     setDraft("");
-  }, [draft, asking, commit]);
+  }, [draft, asking, cooling, commit]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (e.code !== "Space" || el.closest("input, textarea, button, [contenteditable]") || summaryOpen) return;
+      if (el.closest("input, textarea, [contenteditable]") || summaryOpen || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "/" && !dict.listening) {
+        e.preventDefault();
+        composerRef.current?.focus();
+        return;
+      }
+      if (e.code !== "Space" || el.closest("button")) return;
       e.preventDefault();
-      if (dict.engine !== "none" && !asking) toggleMic();
+      if (dict.engine !== "none" && !asking && (!cooling || dict.listening)) toggleMic();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [toggleMic, dict.engine, asking, summaryOpen]);
+  }, [toggleMic, dict.engine, dict.listening, asking, cooling, summaryOpen]);
+
+  /** Takes back the last exchange and puts the words back in the composer for another go. */
+  function undoLast() {
+    const i = turns.findLastIndex((t) => t.role === "user");
+    if (i < 0 || asking) return;
+    const userTurn = turns[i] as Extract<Turn, { role: "user" }>;
+    spec.current?.abort();
+    spec.current = null;
+    stopSpeaking();
+    setTurns(turns.slice(0, i));
+    setDraft(userTurn.text);
+    setNotice(null);
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }
 
   async function endSession() {
     if (dict.listening) await dict.stop();
@@ -287,6 +322,7 @@ export default function Studio() {
   if (dict.listening) hint = "Tap the orb when you're done";
   else if (dict.transcribing) hint = "Transcribing…";
   else if (asking || finishing) hint = "";
+  else if (cooling) hint = `Slow down a sec · ready in ${coolSecs}s`;
   else if (typing)
     hint = (
       <>
@@ -299,7 +335,10 @@ export default function Studio() {
     hint = (
       <>
         {turns.length ? "Tap the orb to answer" : "Tap the orb and start explaining"}
-        <span className="hidden pointer-fine:inline"> · or press space</span>
+        <span className="hidden pointer-fine:inline">
+          {" · "}
+          <kbd className="font-sans">Space</kbd> to talk · <kbd className="font-sans">/</kbd> to type
+        </span>
       </>
     );
 
@@ -378,7 +417,7 @@ export default function Studio() {
           comprehension={comprehension}
           level={orbLevel}
           onClick={typing && !dict.listening ? sendDraft : toggleMic}
-          disabled={(micUnavailable && !typing) || asking || finishing || dict.transcribing}
+          disabled={(micUnavailable && !typing) || asking || finishing || dict.transcribing || (cooling && !dict.listening)}
           label={dict.listening ? "Stop and send" : typing ? "Send" : "Start talking"}
         />
         </div>
@@ -411,6 +450,12 @@ export default function Studio() {
           {!dict.listening && !asking && !finishing && lastUser && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-zinc-400">
               <MetricsLine m={lastUser.metrics} voice={lastUser.voice} />
+              <button
+                onClick={undoLast}
+                className="-my-2 min-h-8 rounded-full px-2 text-zinc-500 underline-offset-2 hover:text-zinc-800 hover:underline touch:min-h-11 dark:hover:text-zinc-200"
+              >
+                Undo
+              </button>
               {lastUser.metrics.jargon.length > 0 && (
                 <span className="text-amber-600 dark:text-amber-400">Unclear: {lastUser.metrics.jargon.slice(0, 3).join(", ")}</span>
               )}
@@ -424,7 +469,7 @@ export default function Studio() {
               onChange={setDraft}
               onSubmit={sendDraft}
               onKeystroke={() => (typingPulse.current = Math.min(0.6, typingPulse.current + 0.3))}
-              disabled={asking}
+              disabled={asking || cooling}
               inputRef={composerRef}
             />
           </div>
