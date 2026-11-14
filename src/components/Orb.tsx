@@ -1,23 +1,55 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
+import {
+  breathCurve,
+  clamp01,
+  critical,
+  damped,
+  easeInCubic,
+  easeOutCubic,
+  hexToRgb,
+  hslToRgb,
+  mixRgb,
+  noise,
+  oklabToRgb,
+  rgba,
+  rgbToOklab,
+  spring,
+  type Vec3,
+} from "@/lib/orb-motion";
 
 export type OrbMode = "idle" | "listening" | "asking" | "waiting";
 
-/** Green when understood, sliding through yellow to red as comprehension drops. */
-export function comprehensionColor(u: number): string {
-  if (u >= 70) return "hsl(142 70% 48%)";
-  // Most "lost" scores land in 20-60; spread that band over red→yellow so it reads apart from the orange "asking" state.
-  const hue = Math.round(Math.min(1, Math.max(0, (u - 20) / 45)) * 55);
-  return `hsl(${hue} 90% 55%)`;
+const GREEN: Vec3 = [142, 70, 48];
+const ORANGE: Vec3 = [28, 96, 56];
+
+function oklch(rgb: Vec3): Vec3 {
+  const [L, a, b] = rgbToOklab(rgb);
+  return [L, Math.hypot(a, b), Math.atan2(b, a)];
 }
 
-export function orbColor(mode: OrbMode, comprehension: number | null): string {
-  if (mode === "listening") return "hsl(142 70% 48%)";
-  if (mode === "asking") return "hsl(28 96% 56%)";
-  if (comprehension === null) return "var(--accent)";
-  return comprehensionColor(comprehension);
+/** Green when understood, sliding through yellow to red as comprehension drops. */
+function comprehensionHsl(u: number): Vec3 {
+  if (u >= 70) return GREEN;
+  // Most "lost" scores land in 20-60; spread that band over red→yellow so it reads apart from the orange "asking" state.
+  return [Math.round(clamp01((u - 20) / 45) * 55), 90, 55];
 }
+
+export function comprehensionColor(u: number): string {
+  const [h, s, l] = comprehensionHsl(u);
+  return `hsl(${h} ${s}% ${l}%)`;
+}
+
+type Ring = { born: number; life: number; strength: number; kind: "ripple" | "bloom" | "pull" };
+type Mote = { born: number; life: number; angle: number; dist: number; size: number; swirl: number };
+
+// Per-state motion: breath period (s) and depth, surface wobble, glow.
+const PROFILE = {
+  idle: { period: 5.6, depth: 0.026, wobble: 0.006, glow: 0.32 },
+  listening: { period: 3.8, depth: 0.012, wobble: 0.012, glow: 0.38 },
+  asking: { period: 2.4, depth: 0.03, wobble: 0.009, glow: 0.42 },
+} as const;
 
 export default function Orb({
   mode,
@@ -34,29 +66,291 @@ export default function Orb({
   disabled?: boolean;
   label: string;
 }) {
-  const core = useRef<HTMLDivElement>(null);
-  const halo = useRef<HTMLDivElement>(null);
-  const color = orbColor(mode, comprehension);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  // Props flow into the long-lived render loop through refs so state changes never restart it (no phase jumps).
+  const modeRef = useRef(mode);
+  const compRef = useRef(comprehension);
+  useEffect(() => {
+    modeRef.current = mode;
+    compRef.current = comprehension;
+  }, [mode, comprehension]);
 
   useEffect(() => {
-    let raf = 0;
-    const t0 = performance.now();
-    const loop = (t: number) => {
-      const secs = (t - t0) / 1000;
-      // Slow idle breath; when listening, the voice level drives the swell.
-      const breath = Math.sin(secs * (mode === "asking" ? 3.2 : 1.4)) * (mode === "asking" ? 0.035 : 0.02);
-      const voice = mode === "listening" ? level.current * 0.28 : 0;
-      const s = 1 + breath + voice;
-      if (core.current) core.current.style.transform = `scale(${s})`;
-      if (halo.current) {
-        halo.current.style.transform = `scale(${1.05 + breath * 2 + voice * 1.8})`;
-        halo.current.style.opacity = String(0.35 + voice * 1.6 + (mode === "asking" ? 0.15 : 0));
-      }
-      raf = requestAnimationFrame(loop);
+    const el = canvas.current;
+    const ctx = el?.getContext("2d");
+    if (!el || !ctx) return;
+
+    const reduceMq = matchMedia("(prefers-reduced-motion: reduce)");
+    let reduced = reduceMq.matches;
+    const onReduce = () => (reduced = reduceMq.matches);
+    reduceMq.addEventListener("change", onReduce);
+
+    let cssSize = 0;
+    let dpr = 1;
+    const resize = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      cssSize = el.clientWidth;
+      el.width = Math.round(cssSize * dpr);
+      el.height = Math.round(cssSize * dpr);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [mode, level]);
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(el);
+
+    let accent: Vec3 = [0.39, 0.4, 0.95];
+    let dark = false;
+    const readTheme = () => {
+      const root = document.documentElement;
+      accent = hexToRgb(getComputedStyle(root).getPropertyValue("--accent")) ?? accent;
+      dark = root.classList.contains("dark");
+    };
+    readTheme();
+
+    const targetLch = (): Vec3 => {
+      const m = modeRef.current;
+      const u = compRef.current;
+      if (m === "listening") return oklch(hslToRgb(...GREEN));
+      if (m === "asking" || m === "waiting") return oklch(hslToRgb(...ORANGE));
+      if (u === null) return oklch(accent);
+      return oklch(hslToRgb(...comprehensionHsl(u)));
+    };
+    const color = targetLch().map((c) => spring(c));
+
+    const lvl = spring();
+    const lvlSlow = spring();
+    const scale = spring(1);
+    const depth = spring(PROFILE.idle.depth);
+    const wobble = spring(PROFILE.idle.wobble);
+    const glow = spring(PROFILE.idle.glow);
+    const tension = spring();
+    const askMix = spring();
+    const listenMix = spring();
+
+    let phase = 0;
+    let time = 0;
+    let last = performance.now();
+    let lastRipple = -10;
+    let lastPull = -10;
+    let moteAcc = 0;
+    let frame = 0;
+    let prevMode = modeRef.current;
+    let prevGreen = compRef.current !== null && compRef.current >= 70;
+    const rings: Ring[] = [];
+    const motes: Mote[] = [];
+    let raf = 0;
+
+    const draw = (now: number) => {
+      raf = requestAnimationFrame(draw);
+      const dt = Math.min(1 / 30, (now - last) / 1000);
+      last = now;
+      time += dt;
+      if (++frame % 20 === 0) readTheme();
+
+      const m = modeRef.current === "waiting" ? "asking" : modeRef.current;
+      const u = compRef.current;
+      const prof = PROFILE[m];
+      const motion = reduced ? 0 : 1;
+
+      // Asymmetric level envelope: fast attack, slower release, on a perceptual curve.
+      const rawLevel = m === "listening" ? Math.sqrt(clamp01(level.current ?? 0)) : 0;
+      critical(lvl, rawLevel, rawLevel > lvl.x ? 22 : 7, dt);
+      critical(lvlSlow, lvl.x, 3, dt);
+
+      // Blend in OKLCh along the shortest hue arc so orange→green sweeps through vivid yellow, not olive.
+      const t = targetLch();
+      while (t[2] - color[2].x > Math.PI) t[2] -= Math.PI * 2;
+      while (t[2] - color[2].x < -Math.PI) t[2] += Math.PI * 2;
+      color.forEach((c, i) => critical(c, t[i], reduced ? 3 : 4.2, dt));
+
+      const tensionTarget = m === "idle" && u !== null && u < 70 ? clamp01((70 - u) / 50) : 0;
+      critical(tension, tensionTarget, 2.5, dt);
+      critical(askMix, m === "asking" ? 1 : 0, 3.5, dt);
+      critical(listenMix, m === "listening" ? 1 : 0, 4, dt);
+      critical(depth, prof.depth * motion, 2, dt);
+      critical(wobble, (prof.wobble + lvl.x * 0.03) * motion, 6, dt);
+      critical(glow, prof.glow + lvl.x * 0.35, 5, dt);
+
+      // Integrate phase so period changes between states never jump the breath.
+      phase += dt / prof.period;
+      const breath = breathCurve(phase);
+      const jitter = tension.x * motion * 0.008 * (noise(time * 9) - 0.5);
+      const voice = lvl.x * (reduced ? 0.04 : 0.2);
+      damped(scale, 1 + depth.x * (breath - 0.35) + voice + jitter, 15, 0.62, dt);
+
+      // State-change accents.
+      if (m !== prevMode && m === "listening" && motion) rings.push({ born: time, life: 1.4, strength: 0.7, kind: "ripple" });
+      const isGreen = m === "idle" && u !== null && u >= 70;
+      if (isGreen && !prevGreen && motion) rings.push({ born: time, life: 1.8, strength: 1, kind: "bloom" });
+      prevMode = m;
+      prevGreen = isGreen;
+
+      if (motion && m === "listening") {
+        // Ripples on voice onsets, plus a slow heartbeat so it feels live during silence.
+        const onset = lvl.x - lvlSlow.x;
+        const gap = time - lastRipple;
+        if ((onset > 0.06 && gap > 0.22) || (lvl.x > 0.08 && gap > 0.9) || gap > 2.4) {
+          rings.push({ born: time, life: 1.7, strength: clamp01(0.25 + onset * 4 + lvl.x * 0.6), kind: "ripple" });
+          lastRipple = time;
+        }
+      }
+      if (motion && m === "asking") {
+        if (time - lastPull > 1.15) {
+          rings.push({ born: time, life: 1.3, strength: 1, kind: "pull" });
+          lastPull = time;
+        }
+        moteAcc += dt * 16;
+        while (moteAcc >= 1 && motes.length < 36) {
+          moteAcc -= 1;
+          motes.push({
+            born: time,
+            life: 1.2 + Math.random() * 0.6,
+            angle: Math.random() * Math.PI * 2,
+            dist: 1.9 + Math.random() * 0.45,
+            size: 0.7 + Math.random() * 1.1,
+            swirl: (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.4),
+          });
+        }
+      } else moteAcc = 0;
+
+      // ---- render ----
+      const W = el.width;
+      const c = W / 2;
+      const R = W * 0.188 * scale.x;
+      const [L, C, H] = [color[0].x, color[1].x, color[2].x];
+      const rgb = oklabToRgb([L, C * Math.cos(H), C * Math.sin(H)]);
+      const light = mixRgb(rgb, [1, 1, 1], 0.55);
+      const deep = mixRgb(rgb, [0, 0, 0], 0.28);
+      ctx.clearRect(0, 0, W, W);
+
+      // Glow: soft radial bloom; flickers gently (smooth noise, not random jumps) under tension.
+      const flicker = 1 - tension.x * motion * 0.4 * noise(time * 7.3) - tension.x * motion * 0.15 * noise(time * 23.1);
+      const pulse = askMix.x * motion * 0.12 * breath;
+      const glowA = (glow.x + pulse) * flicker * (dark ? 1.15 : 0.85);
+      const g = ctx.createRadialGradient(c, c, R * 0.6, c, c, R * 2.25);
+      g.addColorStop(0, rgba(rgb, glowA));
+      g.addColorStop(0.45, rgba(rgb, glowA * 0.35));
+      g.addColorStop(1, rgba(rgb, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, W);
+
+      // Rings: outward ripples (talking), inward pulls (asking), one bloom when understanding lands.
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const r = rings[i];
+        const p = (time - r.born) / r.life;
+        if (p >= 1) {
+          rings.splice(i, 1);
+          continue;
+        }
+        let radius: number, alpha: number, width: number;
+        if (r.kind === "pull") {
+          const e = easeInCubic(p);
+          radius = R * (2.05 - 1.0 * e);
+          alpha = Math.sin(Math.PI * p) * 0.32;
+          width = (0.8 + 1.4 * e) * dpr;
+        } else if (r.kind === "bloom") {
+          const e = easeOutCubic(p);
+          radius = R * (1.02 + 1.0 * e);
+          alpha = (1 - p) ** 2 * 0.45;
+          width = (10 * (1 - e) + 1) * dpr;
+        } else {
+          const e = easeOutCubic(p);
+          radius = R * (1.02 + 1.25 * e);
+          alpha = (1 - p) ** 2 * (0.25 + 0.4 * r.strength);
+          width = ((1 + 2.2 * r.strength) * (1 - p) + 0.5) * dpr;
+        }
+        ctx.beginPath();
+        ctx.arc(c, c, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = rgba(r.kind === "bloom" ? rgb : light, alpha * (dark ? 1 : 1.25));
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+
+      // Motes drift inward with a slight swirl and sink into the surface.
+      for (let i = motes.length - 1; i >= 0; i--) {
+        const mo = motes[i];
+        const p = (time - mo.born) / mo.life;
+        if (p >= 1) {
+          motes.splice(i, 1);
+          continue;
+        }
+        const e = easeInCubic(p);
+        const d = R * (mo.dist - (mo.dist - 1.0) * e);
+        const a = mo.angle + mo.swirl * e;
+        const alpha = Math.sin(Math.PI * Math.min(1, p * 1.15)) * 0.75 * askMix.x;
+        ctx.beginPath();
+        ctx.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, mo.size * dpr * (1 - 0.4 * e), 0, Math.PI * 2);
+        ctx.fillStyle = rgba(dark ? light : rgb, alpha);
+        ctx.fill();
+      }
+
+      // Body: a softly deforming blob. Low harmonics swell with the voice; high harmonics tremble under tension.
+      const N = 96;
+      const wob = wobble.x;
+      const trem = tension.x * motion * 0.014;
+      ctx.beginPath();
+      const pts: [number, number][] = [];
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2;
+        const k =
+          wob * (0.55 * Math.sin(3 * a + time * 1.3) + 0.3 * Math.sin(4 * a - time * 1.9 + 1.7) + 0.15 * Math.sin(5 * a + time * 2.6 + 0.4)) +
+          trem * (Math.sin(9 * a + time * 14) * (0.5 + noise(time * 5 + i * 0.07)) + 0.5 * Math.sin(13 * a - time * 19));
+        pts.push([c + Math.cos(a) * R * (1 + k), c + Math.sin(a) * R * (1 + k)]);
+      }
+      for (let i = 0; i <= N; i++) {
+        const [x0, y0] = pts[i % N];
+        const [x1, y1] = pts[(i + 1) % N];
+        const mx = (x0 + x1) / 2;
+        const my = (y0 + y1) / 2;
+        if (i === 0) ctx.moveTo(mx, my);
+        else ctx.quadraticCurveTo(x0, y0, mx, my);
+      }
+      ctx.closePath();
+
+      const body = ctx.createRadialGradient(c - R * 0.38, c - R * 0.42, R * 0.05, c, c, R * 1.05);
+      body.addColorStop(0, rgba(light, 1));
+      body.addColorStop(0.42, rgba(rgb, 1));
+      body.addColorStop(1, rgba(deep, 1));
+      ctx.fillStyle = body;
+      ctx.fill();
+
+      ctx.save();
+      ctx.clip();
+      // Rim light from below-right.
+      const rim = ctx.createRadialGradient(c + R * 0.55, c + R * 0.75, 0, c + R * 0.55, c + R * 0.75, R * 0.9);
+      rim.addColorStop(0, rgba(mixRgb(rgb, [1, 1, 1], 0.3), 0.35));
+      rim.addColorStop(1, rgba(rgb, 0));
+      ctx.fillStyle = rim;
+      ctx.fillRect(0, 0, W, W);
+      // Shimmer: a soft sheen sweeping across the surface while the listener composes its question.
+      if (askMix.x > 0.01 && motion) {
+        const sweep = ((time * 0.55) % 1.6) - 0.3;
+        const x = c - R + sweep * 2 * R;
+        const sh = ctx.createLinearGradient(x - R * 0.5, c - R, x + R * 0.5, c + R);
+        sh.addColorStop(0, "rgba(255,255,255,0)");
+        sh.addColorStop(0.5, `rgba(255,255,255,${(0.22 * askMix.x).toFixed(3)})`);
+        sh.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = sh;
+        ctx.fillRect(0, 0, W, W);
+      }
+      ctx.restore();
+
+      // Specular highlight.
+      const spec = ctx.createRadialGradient(c - R * 0.36, c - R * 0.42, 0, c - R * 0.36, c - R * 0.42, R * 0.55);
+      spec.addColorStop(0, "rgba(255,255,255,0.55)");
+      spec.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = spec;
+      ctx.beginPath();
+      ctx.arc(c - R * 0.36, c - R * 0.42, R * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    raf = requestAnimationFrame(draw);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      reduceMq.removeEventListener("change", onReduce);
+    };
+  }, [level]);
 
   return (
     <button
@@ -67,20 +361,11 @@ export default function Orb({
       title={label}
       className="group relative grid size-56 place-items-center rounded-full outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent)]/40 disabled:cursor-not-allowed sm:size-64"
     >
-      <div
-        ref={halo}
-        className="absolute inset-0 rounded-full blur-3xl transition-colors duration-700"
-        style={{ backgroundColor: color }}
+      <canvas
+        ref={canvas}
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-1/2 size-[190%] -translate-x-1/2 -translate-y-1/2 transition-transform duration-300 ease-out group-hover:scale-[1.015] group-active:scale-[0.97] group-disabled:scale-100"
       />
-      <div
-        ref={core}
-        className="relative size-40 rounded-full shadow-2xl transition-colors duration-700 will-change-transform sm:size-44"
-        style={{ backgroundColor: color }}
-      >
-        <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_32%_28%,rgba(255,255,255,0.75),rgba(255,255,255,0.12)_38%,transparent_60%)]" />
-        <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_70%_80%,rgba(0,0,0,0.18),transparent_55%)]" />
-        <div className="absolute inset-0 rounded-full ring-1 ring-inset ring-white/30" />
-      </div>
     </button>
   );
 }
