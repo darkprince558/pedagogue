@@ -9,6 +9,7 @@ import { useSettings } from "@/lib/settings";
 import { pickEngine, speak, stopSpeaking, useDictation, type Engine } from "@/lib/stt";
 import type { AppConfig, Meta, Summary, Turn } from "@/lib/types";
 import Orb, { type OrbMode } from "./Orb";
+import Thinking from "./Thinking";
 import {
   AccountControls,
   MetricsLine,
@@ -40,6 +41,7 @@ export default function Studio() {
   const [live, setLive] = useState<GenState | null>(null);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [finishing, setFinishing] = useState(false);
   const [usage, setUsage] = useState<{ used: number; limit: number } | null>(null);
   const [panel, setPanel] = useState<"persona" | "settings" | "account" | null>(null);
   const [transcriptOpen, setTranscriptOpen] = useState(false);
@@ -80,7 +82,7 @@ export default function Studio() {
   const lastUser = [...turns].reverse().find((t): t is Extract<Turn, { role: "user" }> => t.role === "user");
   const comprehension = live?.meta?.u ?? lastListener?.meta?.u ?? null;
   const asking = !!live && !live.done;
-  const mode: OrbMode = dict.listening ? "listening" : asking || dict.transcribing ? "asking" : "idle";
+  const mode: OrbMode = dict.listening ? "listening" : asking || finishing || dict.transcribing ? "asking" : "idle";
 
   const save = useCallback(
     async (allTurns: Turn[], extra: { summary?: Summary } = {}) => {
@@ -174,7 +176,9 @@ export default function Studio() {
 
   const toggleMic = useCallback(async () => {
     if (dict.listening) {
+      setFinishing(true);
       const u = await dict.stop();
+      setFinishing(false);
       if (u.text) commit(u.text, u.durationMs, true);
       else setNotice("I didn't catch anything. Try again, or type below.");
     } else {
@@ -253,7 +257,7 @@ export default function Studio() {
   let hint: string;
   if (dict.listening) hint = "Tap the orb when you're done";
   else if (dict.transcribing) hint = "Transcribing…";
-  else if (asking) hint = "";
+  else if (asking || finishing) hint = "";
   else if (micUnavailable) hint = "Voice isn't available in this browser. Type your explanation below.";
   else hint = turns.length ? "Tap the orb to answer" : "Tap the orb (or press space) and start explaining";
 
@@ -317,7 +321,7 @@ export default function Studio() {
           comprehension={comprehension}
           level={dict.level}
           onClick={toggleMic}
-          disabled={micUnavailable || asking || dict.transcribing}
+          disabled={micUnavailable || asking || finishing || dict.transcribing}
           label={dict.listening ? "Stop and send" : "Start talking"}
         />
 
@@ -330,6 +334,8 @@ export default function Studio() {
             ) : (
               <p className="text-lg text-zinc-400">Listening…</p>
             )
+          ) : finishing || (asking && !question) ? (
+            <Thinking utterance={finishing ? dict.finalText : lastUser?.text} />
           ) : question ? (
             <h1 className="text-balance text-[1.7rem] font-semibold leading-snug tracking-tight sm:text-4xl" aria-live="polite">
               {question}
@@ -344,7 +350,7 @@ export default function Studio() {
             </>
           ) : null}
 
-          {!dict.listening && !asking && lastUser && (
+          {!dict.listening && !asking && !finishing && lastUser && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-zinc-400">
               <MetricsLine m={lastUser.metrics} voice={lastUser.voice} />
               {lastUser.metrics.jargon.length > 0 && (

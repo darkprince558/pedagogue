@@ -8,7 +8,6 @@ import {
   damped,
   easeInCubic,
   easeOutCubic,
-  hexToRgb,
   hslToRgb,
   mixRgb,
   noise,
@@ -29,12 +28,21 @@ function oklch(rgb: Vec3): Vec3 {
   return [L, Math.hypot(a, b), Math.atan2(b, a)];
 }
 
-/** Green when understood, sliding through yellow to red as comprehension drops. */
+/**
+ * Green when understood, a yellow band when shaky, red when lost. Hues 15-40 are deliberately
+ * skipped: that is the orange reserved for "asking", so the two states can never look alike.
+ */
 function comprehensionHsl(u: number): Vec3 {
   if (u >= 70) return GREEN;
-  // Most "lost" scores land in 20-60; spread that band over red→yellow so it reads apart from the orange "asking" state.
-  return [Math.round(clamp01((u - 20) / 45) * 55), 90, 55];
+  if (u >= 45) return [Math.round(46 + ((u - 45) / 25) * 10), 92, 52];
+  return [Math.round(clamp01(u / 45) * 12), 85, 54];
 }
+
+// Idle with no signal yet is neutral glass; the accent colour is for UI chrome only.
+const NEUTRAL_LIGHT: Vec3 = [0.86, 0.87, 0.9];
+const NEUTRAL_DARK: Vec3 = [0.46, 0.48, 0.52];
+// Long enough to register as "asking" even when a reply streams back almost instantly.
+const MIN_ASKING_S = 0.7;
 
 export function comprehensionColor(u: number): string {
   const [h, s, l] = comprehensionHsl(u);
@@ -97,24 +105,17 @@ export default function Orb({
     const ro = new ResizeObserver(resize);
     ro.observe(el);
 
-    let accent: Vec3 = [0.39, 0.4, 0.95];
-    let dark = false;
-    const readTheme = () => {
-      const root = document.documentElement;
-      accent = hexToRgb(getComputedStyle(root).getPropertyValue("--accent")) ?? accent;
-      dark = root.classList.contains("dark");
-    };
-    readTheme();
+    let dark = document.documentElement.classList.contains("dark");
 
-    const targetLch = (): Vec3 => {
-      const m = modeRef.current;
+    const targetLch = (m: "idle" | "listening" | "asking"): Vec3 => {
       const u = compRef.current;
       if (m === "listening") return oklch(hslToRgb(...GREEN));
-      if (m === "asking" || m === "waiting") return oklch(hslToRgb(...ORANGE));
-      if (u === null) return oklch(accent);
+      if (m === "asking") return oklch(hslToRgb(...ORANGE));
+      if (u === null) return oklch(dark ? NEUTRAL_DARK : NEUTRAL_LIGHT);
       return oklch(hslToRgb(...comprehensionHsl(u)));
     };
-    const color = targetLch().map((c) => spring(c));
+    const color = targetLch(modeRef.current === "waiting" ? "asking" : modeRef.current).map((c) => spring(c));    let askUntil = 0;
+    let prevRaw = modeRef.current;
 
     const lvl = spring();
     const lvlSlow = spring();
@@ -144,9 +145,12 @@ export default function Orb({
       const dt = Math.min(1 / 30, (now - last) / 1000);
       last = now;
       time += dt;
-      if (++frame % 20 === 0) readTheme();
+      if (++frame % 20 === 0) dark = document.documentElement.classList.contains("dark");
 
-      const m = modeRef.current === "waiting" ? "asking" : modeRef.current;
+      const raw = modeRef.current === "waiting" ? "asking" : modeRef.current;
+      if (raw === "asking" && prevRaw !== "asking") askUntil = time + MIN_ASKING_S;
+      prevRaw = raw;
+      const m = raw === "idle" && time < askUntil ? "asking" : raw;
       const u = compRef.current;
       const prof = PROFILE[m];
       const motion = reduced ? 0 : 1;
@@ -156,11 +160,19 @@ export default function Orb({
       critical(lvl, rawLevel, rawLevel > lvl.x ? 22 : 7, dt);
       critical(lvlSlow, lvl.x, 3, dt);
 
-      // Blend in OKLCh along the shortest hue arc so orange→green sweeps through vivid yellow, not olive.
-      const t = targetLch();
+      // Blend in OKLCh along the shortest hue arc (no muddy midpoints), fast enough to land on
+      // each state's colour within ~0.3 s. Greys have no meaningful hue, so hue only moves with chroma.
+      const t = targetLch(m);
+      if (t[1] < 0.02 && color[1].x > 0.03) t[2] = color[2].x;
+      else if (t[1] >= 0.02 && color[1].x < 0.02) color[2].x = t[2];
       while (t[2] - color[2].x > Math.PI) t[2] -= Math.PI * 2;
       while (t[2] - color[2].x < -Math.PI) t[2] += Math.PI * 2;
-      color.forEach((c, i) => critical(c, t[i], reduced ? 3 : 4.2, dt));
+      color.forEach((c, i) => {
+        if (reduced) {
+          c.x = t[i];
+          c.v = 0;
+        } else critical(c, t[i], 12, dt);
+      });
 
       const tensionTarget = m === "idle" && u !== null && u < 70 ? clamp01((70 - u) / 50) : 0;
       critical(tension, tensionTarget, 2.5, dt);
@@ -225,7 +237,8 @@ export default function Orb({
       // Glow: soft radial bloom; flickers gently (smooth noise, not random jumps) under tension.
       const flicker = 1 - tension.x * motion * 0.4 * noise(time * 7.3) - tension.x * motion * 0.15 * noise(time * 23.1);
       const pulse = askMix.x * motion * 0.12 * breath;
-      const glowA = (glow.x + pulse) * flicker * (dark ? 1.15 : 0.85);
+      const neutral = 1 - clamp01(C / 0.08);
+      const glowA = (glow.x + pulse) * flicker * (dark ? 1.15 : 0.85) * (1 - 0.55 * neutral);
       const g = ctx.createRadialGradient(c, c, R * 0.6, c, c, R * 2.25);
       g.addColorStop(0, rgba(rgb, glowA));
       g.addColorStop(0.45, rgba(rgb, glowA * 0.35));
