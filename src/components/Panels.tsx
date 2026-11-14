@@ -4,7 +4,7 @@ import Link from "next/link";
 import { signIn, signOut } from "next-auth/react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { coachingTips, type TurnMetrics } from "@/lib/metrics";
-import { ADULT_INDEX, EXPERTISE, ageLabel, targetGrade, type Persona } from "@/lib/persona";
+import { ADULT_INDEX, AGE_STOPS, EXPERTISE, ageLabel, targetGrade, type Persona } from "@/lib/persona";
 import { ACCENTS, type Accent, type Settings } from "@/lib/settings";
 import type { AppConfig, Summary, Turn } from "@/lib/types";
 import { comprehensionColor } from "./Orb";
@@ -36,22 +36,82 @@ export function Popover({ open, onClose, children, className = "" }: { open: boo
   );
 }
 
-function Slider({ label, value, display, max, onChange, ticks }: { label: string; value: number; display: string; max: number; onChange: (v: number) => void; ticks: string[] }) {
+/** Centre of the thumb at stop i, matching where the native range puts it (the thumb never overhangs the ends). */
+const stopX = (i: number, max: number) => `calc(var(--thumb) / 2 + (100% - var(--thumb)) * ${i / max})`;
+
+function Slider({
+  label,
+  value,
+  display,
+  max,
+  onChange,
+  ticks,
+}: {
+  label: string;
+  value: number;
+  display: string;
+  max: number;
+  onChange: (v: number) => void;
+  /** Labelled stops by index; every stop still gets a tick mark. */
+  ticks: Record<number, string>;
+}) {
+  const id = `slider-${label.replace(/\W+/g, "-").toLowerCase()}`;
   return (
-    <div>
-      <div className="mb-1.5 flex items-baseline justify-between text-sm">
-        <span className="font-medium">{label}</span>
-        <span className="text-[var(--accent)]">{display}</span>
+    <div style={{ ["--p" as string]: value / max }}>
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <label htmlFor={id} className="font-medium">
+          {label}
+        </label>
+        <output htmlFor={id} className="truncate font-medium tabular-nums text-[var(--accent)]" aria-hidden>
+          {display}
+        </output>
       </div>
-      <input type="range" min={0} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} className="w-full" aria-label={label} />
-      <div className="mt-0.5 flex justify-between text-[11px] text-zinc-400">
-        {ticks.map((t) => (
-          <span key={t}>{t}</span>
+      <input
+        id={id}
+        type="range"
+        min={0}
+        max={max}
+        step={1}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-valuetext={display}
+        className="mt-1 block w-full"
+      />
+      <div className="relative h-5 text-[11px] text-zinc-400 dark:text-zinc-500" aria-hidden>
+        {Array.from({ length: max + 1 }, (_, i) => (
+          <span
+            key={i}
+            className={`absolute top-0 h-1 w-px -translate-x-1/2 ${i === value ? "bg-[var(--accent)]" : "bg-current opacity-50"}`}
+            style={{ left: stopX(i, max) }}
+          />
         ))}
+        {Object.entries(ticks).map(([i, t]) => {
+          const n = Number(i);
+          // End labels sit flush with the track ends so they line up with the label and value above.
+          const shift = n === 0 ? "calc(var(--thumb) / -2)" : n === max ? "calc(var(--thumb) / 2 - 100%)" : "-50%";
+          return (
+            <button
+              key={i}
+              type="button"
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => onChange(n)}
+              className={`absolute top-1.5 whitespace-nowrap leading-none transition-colors hover:text-zinc-600 dark:hover:text-zinc-300 ${n === value ? "font-medium text-zinc-700 dark:text-zinc-200" : ""}`}
+              style={{ left: stopX(n, max), transform: `translateX(${shift})` }}
+            >
+              {t}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
 }
+
+const AGE_TICKS = Object.fromEntries(
+  ["2", "6", "10", "14"].map((a) => [AGE_STOPS.indexOf(Number(a) as (typeof AGE_STOPS)[number]), a]).concat([[ADULT_INDEX, "Adult"]]),
+);
+const EXPERTISE_TICKS = Object.fromEntries(["None", "Middle", "High", "College", "STEM", "Expert"].map((t, i) => [i, t]));
 
 export function PersonaControls({ persona, setPersona }: { persona: Persona; setPersona: (p: Partial<Persona>) => void }) {
   return (
@@ -62,7 +122,7 @@ export function PersonaControls({ persona, setPersona }: { persona: Persona; set
         display={ageLabel(persona.ageIndex)}
         max={ADULT_INDEX}
         onChange={(ageIndex) => setPersona({ ageIndex })}
-        ticks={["2", "6", "10", "16", "Adult"]}
+        ticks={AGE_TICKS}
       />
       <Slider
         label="Expertise"
@@ -70,7 +130,7 @@ export function PersonaControls({ persona, setPersona }: { persona: Persona; set
         display={EXPERTISE[persona.expertise].label}
         max={EXPERTISE.length - 1}
         onChange={(expertise) => setPersona({ expertise })}
-        ticks={["None", "School", "College", "Expert"]}
+        ticks={EXPERTISE_TICKS}
       />
       <input
         value={persona.topic}

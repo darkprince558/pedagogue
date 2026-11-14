@@ -47,46 +47,66 @@ body {
   }
 }
 
-/* The visible track stays 4px; the element itself is tall enough to grab with a thumb. */
+/* Shared by the native thumb and the tick layout in <Slider> so stops and labels line up exactly. */
+:root {
+  --thumb: 24px;
+}
+@media (pointer: coarse) {
+  :root {
+    --thumb: 28px;
+  }
+}
+
+/* The visible track stays 4px; the element itself is tall enough to grab (44px on touch). The accent fill runs to the thumb centre. */
 input[type="range"] {
+  --track: color-mix(in srgb, currentColor 14%, transparent);
   appearance: none;
   height: 28px;
-  border-radius: 9999px;
-  background: linear-gradient(color-mix(in srgb, currentColor 14%, transparent), color-mix(in srgb, currentColor 14%, transparent))
-    center / 100% 4px no-repeat;
+  margin: 0;
+  background:
+    linear-gradient(var(--accent), var(--accent)) left center / calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--p, 0)) 4px no-repeat,
+    linear-gradient(var(--track), var(--track)) center / 100% 4px no-repeat;
   accent-color: var(--accent);
   touch-action: pan-y;
+  cursor: pointer;
+  outline: none;
 }
 
 input[type="range"]::-webkit-slider-thumb {
   appearance: none;
-  width: 22px;
-  height: 22px;
+  width: var(--thumb);
+  height: var(--thumb);
   border-radius: 9999px;
   background: #fff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25), 0 0 0 0.5px rgb(0 0 0 / 0.08);
   cursor: grab;
+  transition: box-shadow 150ms;
 }
 
 input[type="range"]::-moz-range-thumb {
-  width: 22px;
-  height: 22px;
+  width: var(--thumb);
+  height: var(--thumb);
   border: none;
   border-radius: 9999px;
   background: #fff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+  cursor: grab;
+}
+
+input[type="range"]:active::-webkit-slider-thumb {
+  cursor: grabbing;
+}
+
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25), 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+input[type="range"]:focus-visible::-moz-range-thumb {
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25), 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 @media (pointer: coarse) {
   input[type="range"] {
     height: 44px;
-  }
-  input[type="range"]::-webkit-slider-thumb {
-    width: 28px;
-    height: 28px;
-  }
-  input[type="range"]::-moz-range-thumb {
-    width: 28px;
-    height: 28px;
   }
 }
