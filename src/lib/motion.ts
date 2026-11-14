@@ -8,7 +8,20 @@ const FALLBACK = {
   "--dur-theme": "560ms",
 } as const;
 
-type Token = keyof typeof FALLBACK | "--ease-in-out" | "--ease-pop" | "--dur-press" | "--dur-fast" | "--dur-base" | "--dur-slow";
+type Token =
+  | keyof typeof FALLBACK
+  | "--ease-in-out"
+  | "--ease-pop"
+  | "--spring-open"
+  | "--spring-sheet"
+  | "--spring-close"
+  | "--dur-spring-open"
+  | "--dur-spring-sheet"
+  | "--dur-spring-close"
+  | "--dur-press"
+  | "--dur-fast"
+  | "--dur-base"
+  | "--dur-slow";
 
 /** Reads a motion token from src/styles/motion.css so JS-driven animation shares the CSS timing. */
 export function token(name: Token): string {

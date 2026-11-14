@@ -7,11 +7,26 @@ import { coachingTips, type TurnMetrics } from "@/lib/metrics";
 import { ADULT_INDEX, AGE_STOPS, EXPERTISE, ageLabel, targetGrade, type Persona } from "@/lib/persona";
 import { ACCENTS, type Accent, type Settings } from "@/lib/settings";
 import type { AppConfig, Summary, Turn } from "@/lib/types";
+import { usePresence } from "@/lib/use-presence";
 import { comprehensionColor } from "./Orb";
 import { CloseIcon } from "./icons";
 
-export function Popover({ open, onClose, children, className = "" }: { open: boolean; onClose: () => void; children: ReactNode; className?: string }) {
+export function Popover({
+  open,
+  onClose,
+  children,
+  className = "",
+  origin = "top center",
+}: {
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+  className?: string;
+  /** Where the popover grows from: the side its trigger sits on. */
+  origin?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
+  const { mounted, state } = usePresence(open);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
@@ -25,11 +40,13 @@ export function Popover({ open, onClose, children, className = "" }: { open: boo
       document.removeEventListener("keydown", onKey);
     };
   }, [open, onClose]);
-  if (!open) return null;
+  if (!mounted) return null;
   return (
     <div
       ref={ref}
-      className={`absolute z-30 mt-2 max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-black/5 bg-white/90 p-4 shadow-xl shadow-black/10 backdrop-blur-xl max-sm:fixed max-sm:left-[max(0.75rem,env(safe-area-inset-left))] max-sm:right-[max(0.75rem,env(safe-area-inset-right))] max-sm:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)] max-sm:mt-0 max-sm:translate-x-0 dark:border-white/10 dark:bg-zinc-900/90 dark:shadow-black/40 ${className}`}
+      data-state={state}
+      style={{ ["--menu-origin" as string]: origin }}
+      className={`menu absolute z-30 mt-2 max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-black/5 bg-white/90 p-4 shadow-xl shadow-black/10 backdrop-blur-xl max-sm:fixed max-sm:left-[max(0.75rem,env(safe-area-inset-left))] max-sm:right-[max(0.75rem,env(safe-area-inset-right))] max-sm:top-[calc(max(0.5rem,env(safe-area-inset-top))+3.25rem)] max-sm:mt-0 max-sm:translate-x-0 dark:border-white/10 dark:bg-zinc-900/90 dark:shadow-black/40 ${className}`}
     >
       {children}
     </div>
@@ -143,7 +160,7 @@ export function PersonaControls({ persona, setPersona }: { persona: Persona; set
           <button
             key={m}
             onClick={() => setPersona({ mode: m })}
-            className={`min-h-11 rounded-lg transition sm:min-h-0 touch:min-h-11 sm:py-1.5 ${persona.mode === m ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-500"}`}
+            className={`press min-h-11 rounded-lg sm:min-h-0 touch:min-h-11 sm:py-1.5 ${persona.mode === m ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-500"}`}
           >
             {m === "explain" ? "Explain" : "Teach-back quiz"}
           </button>
@@ -178,7 +195,7 @@ export function SettingsControls({
             <button
               key={t}
               onClick={() => update({ theme: t })}
-              className={`min-h-11 rounded-lg capitalize transition sm:min-h-0 touch:min-h-11 sm:py-1.5 ${settings.theme === t ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-500"}`}
+              className={`press min-h-11 rounded-lg capitalize sm:min-h-0 touch:min-h-11 sm:py-1.5 ${settings.theme === t ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-500"}`}
             >
               {t}
             </button>
@@ -189,7 +206,7 @@ export function SettingsControls({
         <div className="mb-1.5 font-medium">Accent</div>
         <div className="-mx-2 flex sm:mx-0 sm:gap-2 touch:-mx-2 touch:gap-0">
           {(Object.keys(ACCENTS) as Accent[]).map((a) => (
-            <button key={a} onClick={() => update({ accent: a })} aria-label={a} className="grid size-11 place-items-center sm:size-7 touch:size-11">
+            <button key={a} onClick={() => update({ accent: a })} aria-label={a} className="press grid size-11 place-items-center sm:size-7 touch:size-11">
               <span
                 className={`size-7 rounded-full transition ${settings.accent === a ? "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900" : ""}`}
                 style={{ backgroundColor: ACCENTS[a], ["--tw-ring-color" as string]: ACCENTS[a] }}
@@ -245,7 +262,7 @@ export function AccountControls({ config }: { config: AppConfig | null }) {
         <p className="text-zinc-500">Sign in to save sessions and get a higher daily limit.</p>
         <button
           onClick={() => signIn("google")}
-          className="min-h-11 rounded-xl bg-zinc-900 font-medium sm:min-h-9 touch:min-h-11 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900"
+          className="press min-h-11 rounded-xl bg-zinc-900 font-medium sm:min-h-9 touch:min-h-11 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900"
         >
           Continue with Google
         </button>
@@ -261,7 +278,7 @@ export function AccountControls({ config }: { config: AppConfig | null }) {
       <Link href="/sessions" className="flex min-h-11 items-center rounded-lg px-2 hover:bg-black/5 sm:min-h-9 touch:min-h-11 dark:hover:bg-white/10">
         Saved sessions
       </Link>
-      <button onClick={() => signOut()} className="min-h-11 rounded-lg px-2 text-left hover:bg-black/5 sm:min-h-9 touch:min-h-11 dark:hover:bg-white/10">
+      <button onClick={() => signOut()} className="press min-h-11 rounded-lg px-2 text-left hover:bg-black/5 sm:min-h-9 touch:min-h-11 dark:hover:bg-white/10">
         Sign out
       </button>
     </div>
@@ -289,20 +306,25 @@ export function Sheet({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [open, onClose]);
-  if (!open) return null;
+  const { mounted, state } = usePresence(open);
+  if (!mounted) return null;
   return (
-    <div className="fixed inset-0 z-40 flex">
-      <div className="absolute inset-0 bg-black/20 backdrop-blur-sm dark:bg-black/50" onClick={onClose} />
+    <div className={`fixed inset-0 z-40 flex ${state === "open" ? "" : "pointer-events-none"}`}>
+      <div data-state={state} className="backdrop absolute inset-0 bg-black/20 backdrop-blur-sm dark:bg-black/50" onClick={onClose} />
       <div
+        role="dialog"
+        aria-modal
+        aria-label={title}
+        data-state={state}
         className={
           side === "right"
-            ? "relative ml-auto flex h-full w-full max-w-md flex-col bg-white pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] shadow-2xl dark:bg-zinc-900"
-            : "relative m-auto flex max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[min(42rem,calc(100%-1.5rem))] flex-col rounded-3xl bg-white shadow-2xl dark:bg-zinc-900"
+            ? "drawer relative ml-auto flex h-full w-full max-w-md flex-col bg-white pb-[env(safe-area-inset-bottom)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] shadow-2xl dark:bg-zinc-900"
+            : "dialog relative m-auto flex max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[min(42rem,calc(100%-1.5rem))] flex-col rounded-3xl bg-white shadow-2xl dark:bg-zinc-900"
         }
       >
         <div className="flex items-center justify-between gap-2 pb-2 pl-5 pr-2 pt-3 sm:pl-6 sm:pr-4 sm:pt-4">
           <h2 className="truncate text-lg font-semibold tracking-tight">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="grid size-11 shrink-0 place-items-center rounded-full text-zinc-500 hover:bg-black/5 sm:size-9 touch:size-11 dark:hover:bg-white/10">
+          <button onClick={onClose} aria-label="Close" className="press grid size-11 shrink-0 place-items-center rounded-full text-zinc-500 hover:bg-black/5 sm:size-9 touch:size-11 dark:hover:bg-white/10">
             <CloseIcon className="size-5" />
           </button>
         </div>
