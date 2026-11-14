@@ -47,6 +47,97 @@ body {
   }
 }
 
+/*
+ * Studio middle stage: one primary plane under the orb, quiet secondary meta,
+ * then input / hint. Speech errors live in .stage-toast below — never stacked on the question.
+ */
+.stage {
+  display: flex;
+  width: 100%;
+  max-width: 42rem;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-top: 1.25rem;
+}
+.stage-primary {
+  display: flex;
+  min-height: 4.5rem;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.stage-meta {
+  margin-top: 0.75rem;
+  max-width: 28rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: rgb(161 161 170); /* zinc-400 */
+}
+.stage-input {
+  margin-top: 1.5rem;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.stage-hint {
+  margin-top: 0.75rem;
+  min-height: 1.25rem;
+  font-size: 0.875rem;
+  color: rgb(161 161 170);
+}
+.stage-toast {
+  margin-top: 1.15rem;
+  max-width: 26rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, #f43f5e 9%, #fafafa);
+  padding: 0.6rem 1.15rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: #9f1239; /* rose-800 — calm, not alarm */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #e11d48 12%, transparent);
+}
+:root.dark .stage-meta,
+:root.dark .stage-hint {
+  color: rgb(113 113 122);
+}
+:root.dark .stage-toast {
+  background: color-mix(in srgb, #fb7185 14%, transparent);
+  color: #fecdd3;
+}
+@media (min-width: 640px) {
+  .stage {
+    margin-top: 1.75rem;
+  }
+  .stage-primary {
+    min-height: 5.25rem;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .stage {
+    margin-top: 0;
+    max-width: 24rem;
+  }
+  .stage-primary {
+    min-height: 0;
+  }
+  .stage-input {
+    margin-top: 0.75rem;
+  }
+  .stage-hint {
+    margin-top: 0.5rem;
+  }
+  .stage-toast {
+    margin-top: 0.65rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-toast {
+    transition: none;
+  }
+}
+
 /* Composer underline: a short resting stroke that opens to full width and picks up the accent while typing. */
 .composer-line {
   position: absolute;

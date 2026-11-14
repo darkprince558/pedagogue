@@ -412,71 +412,83 @@ export default function Studio() {
 
       <main className="flex min-h-0 flex-1 flex-col items-center justify-center-safe overflow-y-auto px-6 short:flex-row short:gap-10">
         <div className="orb-slot">
-        <Orb
-          mode={mode}
-          comprehension={comprehension}
-          level={orbLevel}
-          onClick={typing && !dict.listening ? sendDraft : toggleMic}
-          disabled={(micUnavailable && !typing) || asking || finishing || dict.transcribing || (cooling && !dict.listening)}
-          label={dict.listening ? "Stop and send" : typing ? "Send" : "Start talking"}
-        />
+          <Orb
+            mode={mode}
+            comprehension={comprehension}
+            level={orbLevel}
+            onClick={typing && !dict.listening ? sendDraft : toggleMic}
+            disabled={(micUnavailable && !typing) || asking || finishing || dict.transcribing || (cooling && !dict.listening)}
+            label={dict.listening ? "Stop and send" : typing ? "Send" : "Start talking"}
+          />
         </div>
 
-        <div className="mt-4 flex min-h-[9.5rem] w-full max-w-2xl flex-col items-center text-center sm:mt-6 short:mt-0 short:min-h-0 short:max-w-sm">
-          {dict.listening ? (
-            settings.liveTranscript && liveText ? (
-              <p className="line-clamp-3 text-lg leading-relaxed text-zinc-400 dark:text-zinc-500">
-                {dict.finalText} <span className="opacity-60">{dict.interim}</span>
-              </p>
-            ) : (
-              <p className="text-lg text-zinc-400">Listening…</p>
-            )
-          ) : finishing || (asking && !question) ? (
-            <Thinking utterance={finishing ? dict.finalText : lastUser?.text} />
-          ) : question ? (
-            <h1 className="text-balance text-[1.6rem] font-semibold leading-snug tracking-tight sm:text-4xl short:text-2xl" aria-live="polite">
-              {question}
-            </h1>
-          ) : asking ? null : turns.length === 0 ? (
-            <>
-              <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl short:text-2xl">Explain anything.</h1>
-              <p className="mt-2 text-zinc-500">
-                Teach it to {/^(8|adult)/i.test(personaName(persona)) ? "an" : "a"} {personaName(persona).toLowerCase()}. If they
-                get it, you get it.
-              </p>
-            </>
-          ) : null}
+        {/*
+          Middle stage rule: one primary plane under the orb (idle / listening / thinking / question).
+          Meta is quiet secondary. Composer collapses when unavailable. Errors sit in a toast below.
+        */}
+        <div className="stage">
+          <div className="stage-primary" aria-live="polite">
+            {dict.listening ? (
+              settings.liveTranscript && liveText ? (
+                <p className="line-clamp-3 text-lg leading-relaxed text-zinc-400 dark:text-zinc-500">
+                  {dict.finalText} <span className="opacity-60">{dict.interim}</span>
+                </p>
+              ) : (
+                <p className="text-lg text-zinc-400">Listening…</p>
+              )
+            ) : finishing || (asking && !question) ? (
+              <Thinking utterance={finishing ? dict.finalText : lastUser?.text} />
+            ) : question ? (
+              <h1 className="text-balance text-[1.6rem] font-semibold leading-snug tracking-tight sm:text-4xl short:text-2xl">{question}</h1>
+            ) : asking ? null : turns.length === 0 ? (
+              <>
+                <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl short:text-2xl">Explain anything.</h1>
+                <p className="mt-2 max-w-md text-zinc-500">
+                  Teach it to {/^(8|adult)/i.test(personaName(persona)) ? "an" : "a"} {personaName(persona).toLowerCase()}. If they get it, you get
+                  it.
+                </p>
+              </>
+            ) : null}
+          </div>
 
           {!dict.listening && !asking && !finishing && lastUser && (
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-zinc-400">
-              <MetricsLine m={lastUser.metrics} voice={lastUser.voice} />
-              <button
-                onClick={undoLast}
-                className="-my-2 min-h-8 rounded-full px-2 text-zinc-500 underline-offset-2 hover:text-zinc-800 hover:underline touch:min-h-11 dark:hover:text-zinc-200"
-              >
-                Undo
-              </button>
-              {lastUser.metrics.jargon.length > 0 && (
-                <span className="text-amber-600 dark:text-amber-400">Unclear: {lastUser.metrics.jargon.slice(0, 3).join(", ")}</span>
+            <div className="stage-meta flex flex-col items-center gap-1">
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+                <MetricsLine m={lastUser.metrics} voice={lastUser.voice} />
+                <button
+                  onClick={undoLast}
+                  className="-my-2 min-h-8 rounded-full px-2 text-zinc-500 underline-offset-2 hover:text-zinc-800 hover:underline touch:min-h-11 dark:hover:text-zinc-200"
+                >
+                  Undo
+                </button>
+              </div>
+              {(lastUser.metrics.jargon.length > 0 || lastListener?.meta?.g) && (
+                <p className="line-clamp-1 max-w-md text-[11px] text-zinc-400/90 dark:text-zinc-500">
+                  {lastUser.metrics.jargon.length > 0 && <>Unclear: {lastUser.metrics.jargon.slice(0, 3).join(", ")}</>}
+                  {lastUser.metrics.jargon.length > 0 && lastListener?.meta?.g ? " · " : null}
+                  {lastListener?.meta?.g ? <>Gap: {lastListener.meta.g}</> : null}
+                </p>
               )}
-              {lastListener?.meta?.g && <span>Gap: {lastListener.meta.g}</span>}
             </div>
           )}
 
-          <div className={`mt-5 w-full flex justify-center short:mt-3 ${dict.listening || finishing ? "invisible" : ""}`}>
-            <Composer
-              value={draft}
-              onChange={setDraft}
-              onSubmit={sendDraft}
-              onKeystroke={() => (typingPulse.current = Math.min(0.6, typingPulse.current + 0.3))}
-              disabled={asking || cooling}
-              inputRef={composerRef}
-            />
-          </div>
+          {!dict.listening && !finishing && !(asking && !question) && (
+            <div className="stage-input">
+              <Composer
+                value={draft}
+                onChange={setDraft}
+                onSubmit={sendDraft}
+                onKeystroke={() => (typingPulse.current = Math.min(0.6, typingPulse.current + 0.3))}
+                disabled={asking || cooling}
+                inputRef={composerRef}
+              />
+            </div>
+          )}
 
-          <p className="mt-3 min-h-5 text-sm text-zinc-400 short:mt-2">{hint}</p>
+          {!(notice || dict.error) && !asking && !finishing && <p className="stage-hint">{hint}</p>}
+
           {(notice || dict.error) && (
-            <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">
+            <p className="stage-toast" role="status">
               {notice === "limit" ? (
                 <>
                   You&apos;ve used today&apos;s free questions.{" "}
