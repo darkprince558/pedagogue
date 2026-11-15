@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { pickLine, tierFor, useLine } from "@/content/messages";
 import { Generation, normalize, type GenState } from "@/lib/listener-client";
 import { analyze, words } from "@/lib/metrics";
 import { DEFAULT_PERSONA, isChild, personaName, targetGrade, type Persona } from "@/lib/persona";
@@ -59,6 +60,8 @@ export default function Studio() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<"saved" | "signed-out" | "unavailable" | "saving" | null>(null);
+  // Bumps on New session so the start-screen lines rotate.
+  const [sessionNo, setSessionNo] = useState(0);
 
   const sessionId = useRef("");
   const spec = useRef<Generation | null>(null);
@@ -217,13 +220,13 @@ export default function Studio() {
       const u = await dict.stop();
       setFinishing(false);
       if (u.text) commit(u.text, u.durationMs, true);
-      else setNotice("I didn't catch anything. Try again, or type below.");
+      else setNotice(pickLine(tierFor(persona), "noSpeech"));
     } else {
       stopSpeaking();
       setNotice(null);
       dict.start();
     }
-  }, [dict, commit]);
+  }, [dict, commit, persona]);
 
   const sendDraft = useCallback(() => {
     if (!draft.trim() || asking || cooling) return;
@@ -299,6 +302,7 @@ export default function Studio() {
     setLive(null);
     setNotice(null);
     setSummaryOpen(false);
+    setSessionNo((n) => n + 1);
     sessionId.current = "";
   }
 
@@ -318,9 +322,27 @@ export default function Studio() {
   const remaining = usage ? usage.limit - usage.used : null;
   const micUnavailable = dict.engine === "none";
 
+  // Age-tiered copy (src/content/messages): each line holds still until its context or refresh key changes.
+  const sel = tierFor(persona);
+  const topic = persona.topic.trim() || undefined;
+  const name = personaName(persona);
+  const listenerLabel = `${/^(8|adult)/i.test(name) ? "an" : "a"} ${name.toLowerCase()}`;
+  const startLine = useLine(sel, persona.mode === "quiz" ? "quizStart" : "startHint", { topic }, sessionNo);
+  const nextLine = useLine(sel, "nextHint", {}, turns.length);
+  const stopLine = useLine(sel, "stopHint", {}, turns.length);
+  const transcribingLine = useLine(sel, "transcribing", {}, turns.length);
+  const listeningLine = useLine(sel, "listening", { topic }, turns.length);
+  const thinkingLine = useLine(sel, "thinking", {}, turns.length);
+  const micLine = useLine(sel, "micUnavailable");
+  const titleLine = useLine(sel, "emptyTitle", {}, sessionNo);
+  const bodyLine = useLine(sel, "emptyBody", { listener: listenerLabel, topic }, sessionNo);
+  const capLine = useLine(sel, config?.auth && !config.user ? "capReachedSignIn" : "capReached", {}, notice === "limit");
+  const capNearLine = useLine(sel, remaining === 1 ? "capLast" : "capNear", { n: remaining ?? undefined });
+  const summaryLoadingLine = useLine(sel, "summaryLoading", {}, summaryOpen);
+
   let hint: React.ReactNode;
-  if (dict.listening) hint = "Tap the orb when you're done";
-  else if (dict.transcribing) hint = "Transcribing…";
+  if (dict.listening) hint = stopLine;
+  else if (dict.transcribing) hint = transcribingLine;
   else if (asking || finishing) hint = "";
   else if (cooling) hint = `Slow down a sec · ready in ${coolSecs}s`;
   else if (typing)
@@ -330,11 +352,11 @@ export default function Studio() {
         <span className="hidden pointer-coarse:inline">Tap the orb or Send to send</span>
       </>
     );
-  else if (micUnavailable) hint = "Voice isn't available in this browser. Type your explanation above.";
+  else if (micUnavailable) hint = micLine;
   else
     hint = (
       <>
-        {turns.length ? "Tap the orb to answer" : "Tap the orb and start explaining"}
+        {turns.length ? nextLine : startLine}
         <span className="hidden pointer-fine:inline">
           {" · "}
           <kbd className="font-sans">Space</kbd> to talk · <kbd className="font-sans">/</kbd> to type
@@ -434,19 +456,16 @@ export default function Studio() {
                   {dict.finalText} <span className="opacity-60">{dict.interim}</span>
                 </p>
               ) : (
-                <p className="text-lg text-zinc-400">Listening…</p>
+                <p className="text-lg text-zinc-400">{listeningLine}</p>
               )
             ) : finishing || (asking && !question) ? (
-              <Thinking utterance={finishing ? dict.finalText : lastUser?.text} />
+              <Thinking label={finishing ? transcribingLine : thinkingLine} utterance={finishing ? dict.finalText : lastUser?.text} />
             ) : question ? (
               <h1 className="text-balance text-[1.6rem] font-semibold leading-snug tracking-tight sm:text-4xl short:text-2xl">{question}</h1>
             ) : asking ? null : turns.length === 0 ? (
               <>
-                <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl short:text-2xl">Explain anything.</h1>
-                <p className="mt-2 max-w-md text-zinc-500">
-                  Teach it to {/^(8|adult)/i.test(personaName(persona)) ? "an" : "a"} {personaName(persona).toLowerCase()}. If they get it, you get
-                  it.
-                </p>
+                <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl short:text-2xl">{titleLine}</h1>
+                <p className="mt-2 max-w-md text-balance text-zinc-500">{bodyLine}</p>
               </>
             ) : null}
           </div>
@@ -490,10 +509,7 @@ export default function Studio() {
           {(notice || dict.error) && (
             <p className="stage-toast" role="status">
               {notice === "limit" ? (
-                <>
-                  You&apos;ve used today&apos;s free questions.{" "}
-                  {config?.auth && !config.user ? "Sign in for more, or come back tomorrow." : "Come back tomorrow."}
-                </>
+                capLine
               ) : (
                 notice ?? dict.error
               )}
@@ -504,9 +520,7 @@ export default function Studio() {
 
       <footer className="relative z-10 flex flex-col items-center gap-1 px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-2 sm:pb-5">
         {remaining !== null && remaining <= Math.max(3, Math.round((usage?.limit ?? 0) * 0.2)) && remaining > 0 && (
-          <p className="text-xs text-zinc-400">
-            {remaining} free question{remaining === 1 ? "" : "s"} left today
-          </p>
+          <p className="text-xs text-zinc-400">{capNearLine}</p>
         )}
         <Link href="/privacy" className="inline-flex min-h-11 items-center px-3 text-[11px] text-zinc-400 hover:text-zinc-600 sm:min-h-0 sm:py-1 touch:min-h-11 dark:hover:text-zinc-300">
           Privacy
@@ -533,7 +547,7 @@ export default function Studio() {
           </>
         }
       >
-        <SummaryBody summary={summary} stats={stats} error={summaryError} saveState={saveState} />
+        <SummaryBody summary={summary} stats={stats} error={summaryError} saveState={saveState} loadingLabel={summaryLoadingLine} />
       </Sheet>
     </div>
   );

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { signIn, signOut } from "next-auth/react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { tierFor, useLine } from "@/content/messages";
 import { coachingTips, type TurnMetrics } from "@/lib/metrics";
 import { ADULT_INDEX, AGE_STOPS, EXPERTISE, ageLabel, targetGrade, type Persona } from "@/lib/persona";
 import { ACCENTS, type Accent, type Settings } from "@/lib/settings";
@@ -358,7 +359,8 @@ export function MetricsLine({ m, voice }: { m: TurnMetrics; voice: boolean }) {
 
 export function TranscriptList({ turns, persona }: { turns: Turn[]; persona: Persona }) {
   const grade = targetGrade(persona);
-  if (!turns.length) return <p className="text-sm text-zinc-500">Nothing yet. Your conversation will appear here.</p>;
+  const emptyLine = useLine(tierFor(persona), "transcriptEmpty");
+  if (!turns.length) return <p className="text-sm text-zinc-500">{emptyLine}</p>;
   return (
     <ol className="flex flex-col gap-5">
       {turns.map((t) =>
@@ -397,11 +399,13 @@ export function SummaryBody({
   stats,
   error,
   saveState,
+  loadingLabel = "Sharpening your explanation…",
 }: {
   summary: Summary | null;
   stats: SessionStats;
   error: string | null;
   saveState: "saved" | "signed-out" | "unavailable" | "saving" | null;
+  loadingLabel?: string;
 }) {
   return (
     <div className="flex flex-col gap-6">
@@ -422,7 +426,7 @@ export function SummaryBody({
         </div>
       )}
       {error && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{error}</p>}
-      {!summary && !error && <p className="animate-pulse text-sm text-zinc-500">Sharpening your explanation…</p>}
+      {!summary && !error && <p className="animate-pulse text-sm text-zinc-500">{loadingLabel}</p>}
       {summary && (
         <>
           <section>
