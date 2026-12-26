@@ -1,6 +1,6 @@
 import type { TurnMetrics } from "./metrics";
 
-export type Meta = { u: number | null; j: string[]; g: string };
+export type Meta = { u: number | null; j: string[]; g: string; /** A claim worth re-checking, without the answer. */ e?: string };
 
 export type Turn =
   | { id: string; role: "user"; text: string; metrics: TurnMetrics; voice: boolean }
@@ -11,6 +11,7 @@ export type Summary = {
   sharpened: string;
   strengths: string[];
   gaps: string[];
+  corrections?: string[];
   jargon: string[];
   nextStep: string;
   offline?: boolean;

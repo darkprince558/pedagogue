@@ -8,5 +8,5 @@ export const POST = route(async (request) => {
   const [body, identity] = await Promise.all([readJson(request, SummaryBody), guard(request, "summary")]);
   const provider = activeProvider();
   const refund = provider ? (await charge(request, identity, "summary", { llm: true })).refund : undefined;
-  return json(await refundOnError(refund, () => summarize(provider, body.persona, body.messages, request.signal)));
+  return json(await refundOnError(refund, () => summarize(provider, body.persona, body.messages, request.signal, body.notes)));
 });

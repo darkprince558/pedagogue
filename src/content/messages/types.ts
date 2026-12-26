@@ -27,11 +27,11 @@ export type ContextSpec = {
 };
 
 export const CONTEXTS = {
-  startHint: { use: "Idle hint under the orb before the first turn (explain mode). Invites them to tap the orb and start.", voice: "coach", max: 60, min: 40, allows: ["topic"] },
+  startHint: { use: "Idle hint under the mic before the first turn (explain mode). Invites them to press Talk and start.", voice: "coach", max: 60, min: 40, allows: ["topic"] },
   quizStart: { use: "Idle hint before the first turn in teach-back quiz mode: the listener will repeat things back, sometimes wrongly; the user corrects it.", voice: "coach", max: 64, min: 30, allows: ["topic"] },
-  nextHint: { use: "Idle hint after the listener has asked a question. Invites them to tap the orb and answer.", voice: "coach", max: 48, min: 40 },
+  nextHint: { use: "Idle hint after the listener has asked a question. Invites them to press Talk and answer.", voice: "coach", max: 48, min: 40 },
   listening: { use: "Status while the mic is on and no live transcript is shown.", voice: "listener", max: 40, min: 40, allows: ["topic"] },
-  stopHint: { use: "Hint while recording: tap the orb when you're done.", voice: "coach", max: 48, min: 30 },
+  stopHint: { use: "Hint while recording: press Talk when you're done.", voice: "coach", max: 48, min: 30 },
   transcribing: { use: "Brief status while speech is being turned into text.", voice: "coach", max: 36, min: 20 },
   thinking: { use: "Status while the listener is forming its question (also the screen-reader label).", voice: "listener", max: 36, min: 40 },
   questionLeadIn: { use: "Small eyebrow shown above the listener's follow-up question (explain mode).", voice: "listener", max: 32, min: 40 },

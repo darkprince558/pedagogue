@@ -76,7 +76,7 @@ export function assertBodySize(request: Request, maxBytes: number): void {
   if (Number.isFinite(len) && len > maxBytes) throw new ApiError(413, "too_large", "Request is too large.");
 }
 
-async function readText(request: Request, maxBytes: number): Promise<string> {
+export async function readText(request: Request, maxBytes: number): Promise<string> {
   assertBodySize(request, maxBytes);
   if (!request.body) return "";
   const reader = request.body.getReader();

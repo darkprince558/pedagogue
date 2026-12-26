@@ -28,9 +28,25 @@ export class UpstreamError extends Error {
   }
 }
 
-type Req = { system: string; messages: ChatMessage[]; maxTokens: number; stream: boolean };
+type Req = { system: string; messages: ChatMessage[]; maxTokens: number; stream: boolean; /** Data URL shown with the last user message. */ image?: string };
 
-function buildRequest(provider: Provider, r: Req): { url: string; init: RequestInit } {
+/** Claude models that still take `temperature` and don't know `output_config.effort`. */
+const LEGACY_CLAUDE = /^claude-(haiku-4|sonnet-4-5|opus-4-[0-5]|3)/;
+
+/** Puts the drawing in front of the last message's text, in the provider's own shape. */
+function withImage(messages: ChatMessage[], image: string | undefined, provider: Provider): unknown[] {
+  if (!image) return messages;
+  const [, mediaType, data] = image.match(/^data:(image\/[a-z]+);base64,(.+)$/) ?? [];
+  if (!data) return messages;
+  const last = messages[messages.length - 1];
+  const block =
+    provider === "openai"
+      ? { type: "image_url", image_url: { url: image, detail: "low" } }
+      : { type: "image", source: { type: "base64", media_type: mediaType, data } };
+  return [...messages.slice(0, -1), { role: last.role, content: [block, { type: "text", text: last.content }] }];
+}
+
+export function buildRequest(provider: Provider, r: Req): { url: string; init: RequestInit } {
   if (provider === "openai") {
     return {
       url: `${config.llm.openai.baseUrl}/chat/completions`,
@@ -42,7 +58,7 @@ function buildRequest(provider: Provider, r: Req): { url: string; init: RequestI
           stream: r.stream,
           max_tokens: r.maxTokens,
           temperature: config.llm.temperature,
-          messages: [{ role: "system", content: r.system }, ...r.messages],
+          messages: [{ role: "system", content: r.system }, ...withImage(r.messages, r.image, provider)],
         }),
       },
     };
@@ -56,9 +72,10 @@ function buildRequest(provider: Provider, r: Req): { url: string; init: RequestI
         model: config.llm.anthropic.model,
         stream: r.stream,
         max_tokens: r.maxTokens,
-        temperature: config.llm.temperature,
-        system: r.system,
-        messages: r.messages,
+        // Current models reject sampling parameters and think by default; effort is the lever for both speed and depth.
+        ...(LEGACY_CLAUDE.test(config.llm.anthropic.model) ? { temperature: config.llm.temperature } : { output_config: { effort: config.llm.anthropic.effort } }),
+        system: [{ type: "text", text: r.system, cache_control: { type: "ephemeral" } }],
+        messages: withImage(r.messages, r.image, provider),
       }),
     },
   };
@@ -149,11 +166,11 @@ export async function streamText(
   provider: Provider,
   system: string,
   messages: ChatMessage[],
-  opts: { maxTokens?: number; signal?: AbortSignal } = {},
+  opts: { maxTokens?: number; signal?: AbortSignal; image?: string } = {},
 ): Promise<ReadableStream<string>> {
   const { timeouts, retries, maxTokens } = config.llm;
   const { ac, done } = linkedController(opts.signal, timeouts.totalMs);
-  const { url, init } = buildRequest(provider, { system, messages, maxTokens: opts.maxTokens ?? maxTokens.listener, stream: true });
+  const { url, init } = buildRequest(provider, { system, messages, maxTokens: opts.maxTokens ?? maxTokens.listener, stream: true, image: opts.image });
   let res: Response;
   try {
     res = await fetchWithRetry(provider, url, init, { signal: ac.signal, headerTimeoutMs: timeouts.firstByteMs, retries });
@@ -230,10 +247,13 @@ export async function completeText(
   }
 }
 
+/** Models sometimes forget to escape LaTeX inside JSON, and `\frac` or `\theta` then parse as control characters. */
+const escapeTex = (s: string) => s.replace(/\$[^$\n]{1,400}\$/g, (m) => m.replace(/(?<!\\)\\(?=[A-Za-z]{2}|[{}|,;!])/g, "\\\\"));
+
 export function extractJson<T>(raw: string): T | null {
   const m = raw.match(/\{[\s\S]*\}/);
   try {
-    return JSON.parse(m ? m[0] : raw) as T;
+    return JSON.parse(escapeTex(m ? m[0] : raw)) as T;
   } catch {
     return null;
   }

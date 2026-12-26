@@ -206,7 +206,7 @@ describe("extreme persona combos", () => {
     });
 
     it("5-year-old PhD knows the field's terms; a 5-year-old novice doesn't", () => {
-      const jargon = "Photosynthesis happens in chloroplasts using chlorophyll pigments.";
+      const jargon = "Bioluminescence happens in dinoflagellates using luciferin pigments.";
       expect(ask(AGE5_PHD, jargon)).not.toMatch(/What's/);
       expect(ask(AGE5, jargon)).toMatch(/^What's "/);
     });

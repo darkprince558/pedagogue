@@ -28,6 +28,8 @@ export type Concept = {
   dueAt: number;
   /** Index into INTERVAL_DAYS. */
   stage: number;
+  /** When they need to know it (an exam, a talk). Reviews are fitted into the time that is left. */
+  needBy?: number | null;
   attempts: Attempt[];
   looseEnds: LooseEnd[];
 };
@@ -47,6 +49,24 @@ export function nextStage(stage: number, understood: number | null): number {
   return understood >= 40 ? stage : 0;
 }
 
+/**
+ * When to explain it again. The best gap grows with how long you need to remember, so a deadline caps the
+ * ladder at a share of the time left: about a third of it inside two weeks, less when it is further off
+ * (after Cepeda et al., 2008).
+ */
+export function nextDue(stage: number, now: number, needBy?: number | null): number {
+  const ladder = INTERVAL_DAYS[stage] * DAY_MS;
+  const left = (needBy ?? 0) - now;
+  if (left <= DAY_MS) return now + ladder;
+  const share = left <= 14 * DAY_MS ? 0.35 : left <= 60 * DAY_MS ? 0.25 : 0.15;
+  return now + Math.min(ladder, Math.max(DAY_MS, left * share));
+}
+
+export function setNeedBy(c: Concept, needBy: number | null, now: number): Concept {
+  const last = c.attempts.at(-1)?.at;
+  return { ...c, needBy, updatedAt: now, dueAt: last === undefined ? c.dueAt : nextDue(c.stage, last, needBy) };
+}
+
 export function newConcept(id: string, title: string, topicSlug: string | null, now: number): Concept {
   return { id, title: title.slice(0, 200), topicSlug, createdAt: now, updatedAt: now, dueAt: now, stage: 0, attempts: [], looseEnds: [] };
 }
@@ -54,7 +74,10 @@ export function newConcept(id: string, title: string, topicSlug: string | null, 
 export function recordAttempt(c: Concept, attempt: Attempt, newEnds: { id: string; text: string }[]): Concept {
   const first = c.attempts.length === 0;
   // The first explanation always comes back the next day, however well it went.
-  const stage = first ? 0 : nextStage(c.stage, attempt.understood);
+  // Going again the same day is practice, not a review: it can move the topic back but not further ahead.
+  const sameDay = !first && attempt.at - c.attempts[c.attempts.length - 1].at < DAY_MS / 2;
+  const next = nextStage(c.stage, attempt.understood);
+  const stage = first ? 0 : sameDay ? Math.min(c.stage, next) : next;
   const seen = new Set(c.looseEnds.filter((e) => !e.closedAt).map((e) => e.text.toLowerCase()));
   const added = newEnds
     .filter((e) => e.text.trim() && !seen.has(e.text.trim().toLowerCase()))
@@ -63,7 +86,7 @@ export function recordAttempt(c: Concept, attempt: Attempt, newEnds: { id: strin
     ...c,
     stage,
     updatedAt: attempt.at,
-    dueAt: attempt.at + INTERVAL_DAYS[stage] * DAY_MS,
+    dueAt: nextDue(stage, attempt.at, c.needBy),
     attempts: [...c.attempts, { ...attempt, explanation: attempt.explanation.slice(0, MAX_EXPLANATION) }].slice(-MAX_ATTEMPTS),
     looseEnds: [...c.looseEnds, ...added].slice(-MAX_LOOSE_ENDS),
   };

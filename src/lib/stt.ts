@@ -47,7 +47,7 @@ function speakingMs(words: DgWord[]): number | null {
 /**
  * Microphone dictation with three interchangeable engines:
  * Deepgram (streaming over WebSocket), browser Web Speech (zero-key), and Whisper (record, then transcribe).
- * `level` is a ref (0..1) updated every frame for the orb, kept out of React state to avoid re-renders.
+ * `level` is a ref (0..1) updated every frame for the listener, kept out of React state to avoid re-renders.
  */
 export function useDictation(preferred: Engine) {
   const [engine, setEngine] = useState<Engine>(preferred);

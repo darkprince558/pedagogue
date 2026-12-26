@@ -19,10 +19,10 @@ export const POST = route(async (request) => {
     "X-Accel-Buffering": "no",
   };
 
-  let refund: (() => void) | undefined;
+  let refund: (() => Promise<void>) | undefined;
   if (provider) {
     if (body.speculative) {
-      if (!hasRemaining("turn", subjectOf(identity))) throw tooMany(secondsUntilReset(), "daily_limit", "You've reached today's free limit.");
+      if (!(await hasRemaining("turn", subjectOf(identity)))) throw tooMany(secondsUntilReset(), "daily_limit", "You've reached today's free limit.");
       ({ refund } = await charge(request, identity, "speculative", { llm: true }));
     } else {
       const charged = await charge(request, identity, "turn", { llm: true });
@@ -31,7 +31,7 @@ export const POST = route(async (request) => {
     }
   }
 
-  const reply = await refundOnError(refund, () => listenerReply(provider, body.persona, body.messages, request.signal));
+  const reply = await refundOnError(refund, () => listenerReply(provider, body.persona, body.messages, request.signal, { notes: body.notes, sketch: body.sketch }));
   headers["X-Listener"] = reply.source;
   return new Response(reply.stream, { headers });
 });

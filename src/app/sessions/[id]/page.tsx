@@ -1,53 +1,53 @@
-import Link from "next/link";
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { currentUser } from "@/auth";
-import { TranscriptList } from "@/components/Panels";
+import MathText from "@/components/MathText";
+import { SiteFooter, SiteHeader } from "@/components/site/Chrome";
+import { TranscriptList } from "@/components/studio/Panels";
 import { getSession } from "@/lib/db";
 import { DEFAULT_PERSONA, personaName, type Persona } from "@/lib/persona";
 import type { Summary, Turn } from "@/lib/types";
 import { DeleteButton } from "../SessionActions";
 
+export const metadata: Metadata = { title: "Conversation", robots: { index: false } };
+
 export default function SessionPage({ params }: PageProps<"/sessions/[id]">) {
   return (
-    <main className="mx-auto max-w-2xl px-[max(1.25rem,env(safe-area-inset-left))] pb-[max(3rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-6 sm:py-16">
-      <Link href="/sessions" className="-ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--accent)] hover:underline">
-        ← Saved sessions
-      </Link>
-      <Suspense fallback={<p className="mt-6 text-sm text-zinc-500">Loading…</p>}>
-        <SessionDetail params={params} />
-      </Suspense>
-    </main>
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-20 pt-8 sm:px-6 sm:pt-14">
+        <Suspense fallback={<p className="text-lg text-soft">Loading…</p>}>
+          <SessionDetail params={params} />
+        </Suspense>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }
 
 async function SessionDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await currentUser();
-  const s = user ? getSession(user.id, id) : null;
-  if (!s) return <p className="mt-6 text-zinc-500">Session not found.</p>;
+  const s = user ? await getSession(user.id, id) : null;
+  if (!s) return <h1 className="text-3xl font-bold">We couldn&apos;t find that conversation.</h1>;
   const persona = { ...DEFAULT_PERSONA, ...(s.persona as Persona) };
   const summary = s.summary as Summary | null;
   return (
     <>
-      <div className="mt-4 flex items-start justify-between gap-3 sm:mt-6 sm:gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold sm:text-3xl tracking-tight">{s.title || "Untitled session"}</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            {new Date(s.updated_at).toLocaleString()} · Listener: {personaName(persona)}
-          </p>
-        </div>
+      <h1 className="text-balance text-4xl font-bold tracking-tight sm:text-5xl">{s.title || "Untitled"}</h1>
+      <div className="mb-8 mt-2 flex flex-wrap items-center justify-between gap-2 text-lg text-soft">
+        Explained to: {personaName(persona)}
         <DeleteButton id={s.id} />
       </div>
+      <TranscriptList turns={s.turns as Turn[]} persona={persona} />
       {summary?.sharpened && (
-        <section className="mt-8">
-          <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-400">Sharpened explanation</h2>
-          <p className="rounded-2xl bg-black/[0.03] p-4 leading-relaxed dark:bg-white/[0.05]">{summary.sharpened}</p>
-        </section>
+        <details className="mt-10 rounded-3xl border-2 border-dashed border-rule px-5 py-1 open:pb-5">
+          <summary className="flex min-h-12 cursor-pointer items-center text-lg font-semibold">Show a full version</summary>
+          <p className="text-lg leading-relaxed">
+            <MathText>{summary.sharpened}</MathText>
+          </p>
+        </details>
       )}
-      <section className="mt-8">
-        <h2 className="mb-4 text-xs font-medium uppercase tracking-wide text-zinc-400">Transcript</h2>
-        <TranscriptList turns={s.turns as Turn[]} persona={persona} />
-      </section>
     </>
   );
 }

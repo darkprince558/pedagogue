@@ -1,10 +1,13 @@
 import "server-only";
+import { findTopic, topicBySlug } from "@/content/topics";
+import { conversationCoverage } from "@/lib/coverage";
 import { heuristicJargon } from "@/lib/metrics";
-import { targetGrade, type Persona } from "@/lib/persona";
+import { ageOf, targetGrade, type Persona } from "@/lib/persona";
 import type { Summary } from "@/lib/types";
 import { containsPromptLeak } from "../guardrails";
 import type { ChatMessage } from "../history";
 import { sanitizeTopic, summarySystemPrompt, summaryTranscript } from "../prompts";
+import { topicContext } from "./listener";
 import { completeText, extractJson, UpstreamError, type Provider } from "../providers/llm";
 
 export function offlineSummary(persona: Persona, messages: ChatMessage[]): Summary {
@@ -12,11 +15,27 @@ export function offlineSummary(persona: Persona, messages: ChatMessage[]): Summa
     .filter((m) => m.role === "user")
     .map((m) => m.content)
     .join(" ");
+  const topic = topicBySlug(persona.topic) ?? findTopic(persona.topic || userText);
+  if (topic) {
+    // The library knows what a full explanation contains, so gaps are real even without a model.
+    const c = conversationCoverage(topic, messages);
+    const voice = ageOf(persona) <= 12 ? "teen" : "adult";
+    return {
+      title: topic.title,
+      sharpened: topic.keyPoints.map((k) => k.point).join(" "),
+      strengths: topic.keyPoints.filter((k) => c.covered.includes(k.id)).map((k) => k.point).slice(0, 3),
+      gaps: topic.keyPoints.filter((k) => c.missing.includes(k.id)).map((k) => k.ask[voice]).slice(0, 3),
+      corrections: topic.misconceptions.filter((m) => c.misconceptions.includes(m.id)).map((m) => m.right),
+      jargon: heuristicJargon(userText, targetGrade(persona)).slice(0, 5),
+      nextStep: "Explain it again from the top without looking at anything, and start with the first loose end.",
+      offline: true,
+    };
+  }
   return {
     title: sanitizeTopic(persona.topic) || "Your explanation",
-    sharpened: userText.length > 600 ? `${userText.slice(0, 600)}…` : userText,
-    strengths: ["You kept going and answered the listener's questions."],
-    gaps: ["Demo mode: add an LLM API key to get a rewritten explanation and real gap analysis."],
+    sharpened: "",
+    strengths: [],
+    gaps: [],
     jargon: heuristicJargon(userText, targetGrade(persona)).slice(0, 8),
     nextStep: "Explain it again in half the words, with one concrete example.",
     offline: true,
@@ -41,14 +60,15 @@ export function repairSummary(raw: unknown, persona: Persona): Summary {
     sharpened: text(j.sharpened, 2000),
     strengths: list(j.strengths, 3),
     gaps: list(j.gaps, 3),
+    corrections: list(j.corrections, 3),
     jargon: list(j.jargon, 8),
     nextStep: text(j.nextStep, 400),
   };
 }
 
-export async function summarize(provider: Provider | null, persona: Persona, messages: ChatMessage[], signal: AbortSignal): Promise<Summary> {
+export async function summarize(provider: Provider | null, persona: Persona, messages: ChatMessage[], signal: AbortSignal, notes?: string): Promise<Summary> {
   if (!provider) return offlineSummary(persona, messages);
-  const raw = await completeText(provider, summarySystemPrompt(persona), [{ role: "user", content: summaryTranscript(messages) }], { signal });
+  const raw = await completeText(provider, summarySystemPrompt(persona, { keyPoints: topicContext(persona).keyPoints, notes }), [{ role: "user", content: summaryTranscript(messages) }], { signal });
   const j = extractJson<Record<string, unknown>>(raw);
   if (!j) throw new UpstreamError(provider, "bad_response", null, "summary was not JSON");
   return repairSummary(j, persona);

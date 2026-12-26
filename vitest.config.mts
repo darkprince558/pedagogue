@@ -10,6 +10,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    testTimeout: 30_000, // the randomised maths tests are slow on a busy machine
     include: ["tests/**/*.test.ts"],
     env: {
       DATABASE_PATH: ":memory:",

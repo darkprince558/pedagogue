@@ -44,11 +44,6 @@ const NEUTRAL_DARK: Vec3 = [0.46, 0.48, 0.52];
 // Long enough to register as "asking" even when a reply streams back almost instantly.
 const MIN_ASKING_S = 0.7;
 
-export function comprehensionColor(u: number): string {
-  const [h, s, l] = comprehensionHsl(u);
-  return `hsl(${h} ${s}% ${l}%)`;
-}
-
 type Ring = { born: number; life: number; strength: number; kind: "ripple" | "bloom" | "pull" };
 type Mote = { born: number; life: number; angle: number; dist: number; size: number; swirl: number };
 
@@ -66,13 +61,16 @@ export default function Orb({
   onClick,
   disabled,
   label,
+  className = "",
 }: {
   mode: OrbMode;
   comprehension: number | null;
   level: RefObject<number>;
-  onClick: () => void;
+  /** Tap to talk. Without it the orb is only a picture. */
+  onClick?: () => void;
   disabled?: boolean;
-  label: string;
+  label?: string;
+  className?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // Props flow into the long-lived render loop through refs so state changes never restart it (no phase jumps).
@@ -376,6 +374,14 @@ export default function Orb({
     };
   }, [level]);
 
+  const picture = (
+    <canvas
+      ref={canvas}
+      aria-hidden
+      className="pointer-events-none absolute left-1/2 top-1/2 size-[190%] -translate-x-1/2 -translate-y-1/2 transition-[scale] duration-(--dur-base) ease-(--ease-out) group-enabled:group-hover:scale-[1.015] group-enabled:group-active:scale-[0.97] group-active:duration-(--dur-press)"
+    />
+  );
+  if (!onClick) return <div className={`relative aspect-square ${className}`}>{picture}</div>;
   return (
     <button
       type="button"
@@ -386,13 +392,9 @@ export default function Orb({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className="group relative grid size-56 place-items-center rounded-full outline-none focus-visible:ring-4 focus-visible:ring-[var(--accent)]/40 disabled:cursor-not-allowed sm:size-64"
+      className={`group relative aspect-square rounded-full disabled:cursor-not-allowed ${className}`}
     >
-      <canvas
-        ref={canvas}
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 size-[190%] -translate-x-1/2 -translate-y-1/2 transition-[scale] duration-(--dur-base) ease-(--ease-out) group-hover:scale-[1.015] group-active:scale-[0.97] group-active:duration-(--dur-press) group-active:ease-(--ease-out) group-disabled:scale-100"
-      />
+      {picture}
     </button>
   );
 }

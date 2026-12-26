@@ -24,12 +24,13 @@ const Env = z.object({
   DEEPGRAM_API_KEY: optional,
   LLM_PROVIDER: z.preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : v), z.enum(["openai", "anthropic"]).optional()).catch(undefined),
   OPENAI_MODEL: str("gpt-4o-mini"),
-  ANTHROPIC_MODEL: str("claude-haiku-4-5"),
+  ANTHROPIC_MODEL: str("claude-haiku-5-5"),
+  ANTHROPIC_EFFORT: z.enum(["low", "medium", "high"]).catch("low").default("low"),
   OPENAI_BASE_URL: z.url().catch("https://api.openai.com/v1").default("https://api.openai.com/v1"),
   WHISPER_MODEL: str("whisper-1"),
 
-  LLM_LISTENER_MAX_TOKENS: int(200, 16, 4000),
-  LLM_SUMMARY_MAX_TOKENS: int(900, 64, 8000),
+  LLM_LISTENER_MAX_TOKENS: int(1200, 16, 8000),
+  LLM_SUMMARY_MAX_TOKENS: int(4000, 64, 16_000),
   LLM_FIRST_BYTE_TIMEOUT_MS: int(15_000, 1000),
   LLM_IDLE_TIMEOUT_MS: int(20_000, 1000),
   LLM_TOTAL_TIMEOUT_MS: int(60_000, 1000),
@@ -57,6 +58,12 @@ const Env = z.object({
 
   SESSION_RETENTION_DAYS: int(90, 1),
   DATABASE_PATH: optional,
+  DATABASE_URL: optional,
+  DATABASE_AUTH_TOKEN: optional,
+
+  PUBLIC_URL: optional,
+  AUTH_URL: optional,
+  AUTH_SECRET: optional,
 
   TRUST_PROXY_HOPS: int(0, 0, 10),
   ALLOWED_ORIGINS: z.string().optional().catch(undefined),
@@ -68,6 +75,7 @@ export const secrets = {
   openaiKey: env.OPENAI_API_KEY,
   anthropicKey: env.ANTHROPIC_API_KEY,
   deepgramKey: env.DEEPGRAM_API_KEY,
+  authSecret: env.AUTH_SECRET,
 } as const;
 
 /** Daily budget per identity. `ip` applies to anonymous traffic only (cookie clearing can't reset it). */
@@ -77,11 +85,21 @@ const budget = (anon: number, user: number): DailyBudget => ({ anon, user, ip: a
 /** Token bucket: `burst` requests at once, refilled at `perMinute`. */
 export type BurstRule = { burst: number; perMinute: number };
 
+function publicOrigin(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    return new URL(url).origin;
+  } catch {
+    console.error(`[config] PUBLIC_URL / AUTH_URL is not a valid URL: ${url}`);
+    return undefined;
+  }
+}
+
 export const config = {
   llm: {
     forcedProvider: env.LLM_PROVIDER,
     openai: { model: env.OPENAI_MODEL, baseUrl: env.OPENAI_BASE_URL.replace(/\/+$/, "") },
-    anthropic: { model: env.ANTHROPIC_MODEL, baseUrl: "https://api.anthropic.com/v1", version: "2023-06-01" },
+    anthropic: { model: env.ANTHROPIC_MODEL, effort: env.ANTHROPIC_EFFORT, baseUrl: "https://api.anthropic.com/v1", version: "2023-06-01" },
     temperature: 0.7,
     maxTokens: { listener: env.LLM_LISTENER_MAX_TOKENS, summary: env.LLM_SUMMARY_MAX_TOKENS },
     timeouts: {
@@ -112,22 +130,52 @@ export const config = {
       whisper: { burst: 4, perMinute: 12 },
       usage: { burst: 10, perMinute: 30 },
       sessions: { burst: 20, perMinute: 60 },
+      notebook: { burst: 20, perMinute: 60 },
+      account: { burst: 5, perMinute: 10 },
+      tokens: { burst: 20, perMinute: 30 },
+      // The connector's per-IP rules are generous: a hosted assistant's users all arrive from a few shared addresses.
+      mcp: { burst: 100, perMinute: 400 },
+      mcpUser: { burst: 30, perMinute: 60 },
+      // Tools that can keep a CPU busy for a second on hostile input.
+      mcpHeavy: { burst: 10, perMinute: 60 },
+      oauthRegister: { burst: 10, perMinute: 20 },
+      oauthToken: { burst: 50, perMinute: 200 },
+      oauthConsent: { burst: 20, perMinute: 30 },
     } satisfies Record<string, BurstRule>,
     ipFactor: 3,
   },
   input: {
     maxBodyBytes: env.MAX_BODY_BYTES,
     maxSessionBodyBytes: 1024 * 1024,
+    maxNotebookBodyBytes: 8 * 1024 * 1024,
+    maxMcpBodyBytes: 256 * 1024,
     maxMessages: env.MAX_MESSAGES,
     maxMessageChars: env.MAX_MESSAGE_CHARS,
     maxTopicChars: 120,
+    maxNotesChars: 8_000,
+    maxSketchChars: 400_000,
     maxTurns: 500,
     /** Listener history sent upstream: first `keepFirst` messages plus as many recent ones as fit. */
     history: { charBudget: env.HISTORY_CHAR_BUDGET, keepFirst: 2, maxMessages: 60 },
     summaryTranscriptChars: env.SUMMARY_TRANSCRIPT_CHARS,
   },
-  retention: { sessionDays: env.SESSION_RETENTION_DAYS, usageDays: 2 },
-  db: { path: env.DATABASE_PATH ?? path.join(process.cwd(), "data", "explain-back.db") },
+  retention: { sessionDays: env.SESSION_RETENTION_DAYS, usageDays: 2, tombstoneDays: 365, oauthClientDays: 180 },
+  /** Per account. `batch` is the most concepts one PUT may carry. */
+  notebook: { maxConcepts: 2000, maxTotalBytes: 16 * 1024 * 1024, batch: 2000 },
+  oauth: {
+    accessTtlSec: 60 * 60,
+    refreshTtlDays: 60,
+    codeTtlSec: 60,
+    consentTtlSec: 10 * 60,
+    /** A refresh token presented again this soon after rotation is a race or a retry: refused, but not treated as theft. */
+    refreshRaceMs: 10_000,
+    maxPersonalTokens: 10,
+    /** New app registrations accepted per day, server-wide. */
+    dailyRegistrations: 5000,
+  },
+  db: { url: env.DATABASE_URL, authToken: env.DATABASE_AUTH_TOKEN, path: env.DATABASE_PATH ?? path.join(process.cwd(), "data", "explain-back.db") },
+  /** Canonical origin, e.g. https://pedagogue.app. Used for connector URLs and token audiences. */
+  publicUrl: publicOrigin(env.PUBLIC_URL ?? env.AUTH_URL),
   security: {
     /** Number of reverse proxies in front of the app that append to X-Forwarded-For. 0 = exposed directly. */
     trustProxyHops: env.TRUST_PROXY_HOPS,

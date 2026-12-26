@@ -46,3 +46,6 @@ next-env.d.ts
 
 # local browser-test logs
 /.playwright-cli/
+
+# vitest cache
+/.vitest/

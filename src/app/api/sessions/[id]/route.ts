@@ -16,13 +16,13 @@ async function owned(request: Request, ctx: Ctx) {
 
 export const GET = route<Ctx>(async (request, ctx) => {
   const { userId, id } = await owned(request, ctx);
-  const s = getSession(userId, id);
+  const s = await getSession(userId, id);
   if (!s) throw new ApiError(404, "not_found", "Not found.");
   return json(s);
 });
 
 export const DELETE = route<Ctx>(async (request, ctx) => {
   const { userId, id } = await owned(request, ctx);
-  if (!deleteSession(userId, id)) throw new ApiError(404, "not_found", "Not found.");
+  if (!(await deleteSession(userId, id))) throw new ApiError(404, "not_found", "Not found.");
   return json({ ok: true });
 });

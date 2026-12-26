@@ -7,9 +7,11 @@ import { ACCENTS, SETTINGS_KEY as KEY } from "./theme";
 export { ACCENTS };
 export type Accent = keyof typeof ACCENTS;
 export type Theme = "system" | "light" | "dark";
-export type Settings = { theme: Theme; accent: Accent; speak: boolean; liveTranscript: boolean };
+/** How the listener appears: a drawn character, or the glowing orb. */
+export type Look = "character" | "orb";
+export type Settings = { look: Look; theme: Theme; accent: Accent; speak: boolean; liveTranscript: boolean };
 
-const DEFAULTS: Settings = { theme: "system", accent: "indigo", speak: false, liveTranscript: true };
+const DEFAULTS: Settings = { look: "character", theme: "system", accent: "blue", speak: false, liveTranscript: true };
 
 const resolveDark = (t: Theme) => t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
 
@@ -79,7 +81,7 @@ export function useSettings() {
     if (!loaded) return;
     applyTheme(settings.theme, !firstApply.current);
     firstApply.current = false;
-    document.documentElement.style.setProperty("--accent", ACCENTS[settings.accent]);
+    document.documentElement.style.setProperty("--accent-base", ACCENTS[settings.accent] ?? ACCENTS.blue);
     if (settings.theme !== "system") return;
     const mq = matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => applyTheme("system", true);

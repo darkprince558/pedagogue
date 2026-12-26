@@ -15,6 +15,6 @@ export const GET = route(async (request) => {
     stt: { deepgram: deepgramEnabled(), whisper: whisperEnabled() },
     auth: authEnabled,
     user: identity.user,
-    usage: provider ? readUsage(subjectOf(identity)) : null,
+    usage: provider ? await readUsage(subjectOf(identity)) : null,
   });
 });
