@@ -146,10 +146,12 @@ export function useSession({ persona, notes, config, engine, readAloud }: { pers
     [asking, cooling, persona, notes, turns, save, readAloud],
   );
 
+  const own = !!config?.ownAi?.linked;
   // Write the next question ahead of time whenever the speaker pauses.
   const liveText = `${dict.finalText} ${dict.interim}`.trim();
   useEffect(() => {
-    if (!dict.listening || asking || words(liveText).length < 6) return;
+    // On someone's own AI account every request uses up their allowance, so don't guess ahead.
+    if (own || !dict.listening || asking || words(liveText).length < 6) return;
     const t = setTimeout(() => {
       const text = mathify(liveText);
       const key = genKey(turns.length, persona, text);
@@ -158,7 +160,7 @@ export function useSession({ persona, notes, config, engine, readAloud }: { pers
       spec.current = new Generation(key, { persona, messages: [...toMessages(turns), { role: "user" as const, content: text }], speculative: true, ...(notes && { notes }) });
     }, 700);
     return () => clearTimeout(t);
-  }, [liveText, dict.listening, asking, turns, persona, notes]);
+  }, [liveText, dict.listening, asking, turns, persona, notes, own]);
 
   const { listening, start: startMic, stop: stopMic } = dict;
   /** `wrap` lets the caller add typed or drawn work to what was just said. */

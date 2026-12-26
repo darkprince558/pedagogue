@@ -11,6 +11,11 @@ The code is ready to deploy. What's left needs accounts, keys or decisions that 
 - [ ] **Google sign-in**: Cloud Console, Credentials, OAuth client ID (Web application). Redirect URIs:
       `http://localhost:3000/api/auth/callback/google` and `https://<domain>/api/auth/callback/google`. Fill in the consent
       screen with the `/privacy` and `/terms` links, then **publish** it, or only listed test users can sign in.
+- [ ] **ChatGPT sign-in** (optional): lets people run the listener on their ChatGPT plan. A hosted site needs OpenAI's approval.
+      In the OpenAI Platform dashboard create an OAuth app, add `https://<domain>/api/ai/callback/chatgpt` as the callback, and
+      submit it for review, asking for plan usage. Put the ID in `OPENAI_SIGNIN_CLIENT_ID`. Until then the button stays hidden.
+      Check OpenAI's current terms for hosted apps first: plan usage there may be limited.
+- [ ] **OpenRouter sign-in** needs no setup. It uses free models unless you change `OPENROUTER_MODEL`.
 - [ ] `AUTH_SECRET`: a new one for production (`npx auth secret`).
 
 ## 2. Host
@@ -31,6 +36,9 @@ vanish on each restart. Burst limits are counted per instance there; daily caps 
 - [ ] `/api/health` returns `{"ok":true}`.
 - [ ] A conversation on a real phone, by voice, in Safari and in Chrome.
 - [ ] Sign in, wrap up a topic, and see it in the notebook on a second device.
+- [ ] Connect a real OpenRouter account on `/connect` and have a conversation. If you have a ChatGPT client ID, do that too. Both
+      were tested against stand-ins, not the live services.
+- [ ] Import one of your own PDFs and a slide deck on `/plan`.
 - [ ] Add `https://<domain>/api/mcp` to Claude as a custom connector and ask what's due. Do the same in any other assistant
       you mention publicly. The sign-in flow has been tested with a local client only.
 

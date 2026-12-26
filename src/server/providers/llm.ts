@@ -1,8 +1,13 @@
 import "server-only";
 import { config, secrets } from "../config";
 import type { ChatMessage } from "../history";
+import { CHATGPT_API } from "../own-ai/chatgpt";
 
 export type Provider = "openai" | "anthropic";
+/** Someone's own AI account, used for their requests only. */
+export type OwnEngine = { kind: "openrouter" | "chatgpt"; token: string; model: string };
+export type Engine = Provider | OwnEngine;
+export const engineName = (e: Engine) => (typeof e === "string" ? e : e.kind);
 
 export function activeProvider(): Provider | null {
   const forced = config.llm.forcedProvider;
@@ -34,19 +39,21 @@ type Req = { system: string; messages: ChatMessage[]; maxTokens: number; stream:
 const LEGACY_CLAUDE = /^claude-(haiku-4|sonnet-4-5|opus-4-[0-5]|3)/;
 
 /** Puts the drawing in front of the last message's text, in the provider's own shape. */
-function withImage(messages: ChatMessage[], image: string | undefined, provider: Provider): unknown[] {
+function withImage(messages: ChatMessage[], image: string | undefined, provider: Provider | "openrouter" | "chatgpt"): unknown[] {
   if (!image) return messages;
   const [, mediaType, data] = image.match(/^data:(image\/[a-z]+);base64,(.+)$/) ?? [];
   if (!data) return messages;
   const last = messages[messages.length - 1];
   const block =
-    provider === "openai"
+    provider !== "anthropic"
       ? { type: "image_url", image_url: { url: image, detail: "low" } }
       : { type: "image", source: { type: "base64", media_type: mediaType, data } };
   return [...messages.slice(0, -1), { role: last.role, content: [block, { type: "text", text: last.content }] }];
 }
 
-export function buildRequest(provider: Provider, r: Req): { url: string; init: RequestInit } {
+export function buildRequest(engine: Engine, r: Req): { url: string; init: RequestInit } {
+  if (typeof engine !== "string") return ownRequest(engine, r);
+  const provider = engine;
   if (provider === "openai") {
     return {
       url: `${config.llm.openai.baseUrl}/chat/completions`,
@@ -77,6 +84,35 @@ export function buildRequest(provider: Provider, r: Req): { url: string; init: R
         system: [{ type: "text", text: r.system, cache_control: { type: "ephemeral" } }],
         messages: withImage(r.messages, r.image, provider),
       }),
+    },
+  };
+}
+
+function ownRequest(e: OwnEngine, r: Req): { url: string; init: RequestInit } {
+  const headers = { "Content-Type": "application/json", Authorization: `Bearer ${e.token}` };
+  if (e.kind === "openrouter")
+    return {
+      url: `${config.ownAi.openrouterUrl}/api/v1/chat/completions`,
+      init: {
+        method: "POST",
+        redirect: "error",
+        headers: { ...headers, "X-Title": "Pedagogue" },
+        body: JSON.stringify({
+          model: e.model,
+          stream: r.stream,
+          max_tokens: r.maxTokens,
+          messages: [{ role: "system", content: r.system }, ...withImage(r.messages, r.image, "openrouter")],
+        }),
+      },
+    };
+  // Plan usage only works on the Responses API, streamed and unstored. It takes no output limit or drawings.
+  return {
+    url: `${CHATGPT_API}/responses`,
+    init: {
+      method: "POST",
+      redirect: "error",
+      headers: { ...headers, Accept: "text/event-stream" },
+      body: JSON.stringify({ model: e.model, instructions: r.system, input: r.messages, store: false, stream: true }),
     },
   };
 }
@@ -134,8 +170,20 @@ function linkedController(external: AbortSignal | undefined, totalMs: number) {
   return { ac, done };
 }
 
+type Frame = { type?: string; delta?: unknown; choices?: { delta?: { content?: unknown } }[]; error?: { code?: unknown }; code?: unknown; response?: { error?: { code?: unknown } } };
+
+function deltaOf(name: string, j: Frame): unknown {
+  if (name === "anthropic") return j.type === "content_block_delta" ? (j.delta as { text?: unknown } | undefined)?.text : undefined;
+  if (name !== "chatgpt") return j.choices?.[0]?.delta?.content;
+  if (j.type === "response.failed" || j.type === "error") {
+    const code = String(j.response?.error?.code ?? j.error?.code ?? j.code ?? "failed").slice(0, 80);
+    throw new UpstreamError(name, "http", /limit/.test(code) ? 429 : 502, code);
+  }
+  return j.type === "response.output_text.delta" ? j.delta : undefined;
+}
+
 /** Extracts text deltas from either provider's SSE frames. */
-export function sseDeltas(provider: Provider) {
+export function sseDeltas(name: string) {
   let buf = "";
   return (chunk: string, flush = false): string => {
     buf += chunk;
@@ -147,10 +195,10 @@ export function sseDeltas(provider: Provider) {
       const data = line.slice(5).trim();
       if (!data || data === "[DONE]") continue;
       try {
-        const j = JSON.parse(data);
-        const d = provider === "openai" ? j.choices?.[0]?.delta?.content : j.type === "content_block_delta" ? j.delta?.text : undefined;
+        const d = deltaOf(name, JSON.parse(data) as Frame);
         if (typeof d === "string") out += d;
-      } catch {
+      } catch (e) {
+        if (e instanceof UpstreamError) throw e;
         // keep-alives and partial frames
       }
     }
@@ -163,14 +211,17 @@ export function sseDeltas(provider: Provider) {
  * the first byte become proper HTTP errors), then enforces idle and total timeouts on the body.
  */
 export async function streamText(
-  provider: Provider,
+  engine: Engine,
   system: string,
   messages: ChatMessage[],
   opts: { maxTokens?: number; signal?: AbortSignal; image?: string } = {},
 ): Promise<ReadableStream<string>> {
-  const { timeouts, retries, maxTokens } = config.llm;
+  const provider = engineName(engine);
+  const { timeouts, maxTokens } = config.llm;
+  // Every attempt can count against someone's own allowance, so theirs are never retried.
+  const retries = typeof engine === "string" ? config.llm.retries : 0;
   const { ac, done } = linkedController(opts.signal, timeouts.totalMs);
-  const { url, init } = buildRequest(provider, { system, messages, maxTokens: opts.maxTokens ?? maxTokens.listener, stream: true, image: opts.image });
+  const { url, init } = buildRequest(engine, { system, messages, maxTokens: opts.maxTokens ?? maxTokens.listener, stream: true, image: opts.image });
   let res: Response;
   try {
     res = await fetchWithRetry(provider, url, init, { signal: ac.signal, headerTimeoutMs: timeouts.firstByteMs, retries });
@@ -225,19 +276,27 @@ export async function streamText(
 }
 
 export async function completeText(
-  provider: Provider,
+  engine: Engine,
   system: string,
   messages: ChatMessage[],
   opts: { maxTokens?: number; signal?: AbortSignal } = {},
 ): Promise<string> {
-  const { timeouts, retries, maxTokens } = config.llm;
+  const provider = engineName(engine);
+  const { timeouts, maxTokens } = config.llm;
+  if (provider === "chatgpt") {
+    let out = "";
+    const reader = (await streamText(engine, system, messages, opts)).getReader();
+    for (let r = await reader.read(); !r.done; r = await reader.read()) out += r.value;
+    return out;
+  }
+  const retries = typeof engine === "string" ? config.llm.retries : 0;
   const { ac, done } = linkedController(opts.signal, timeouts.totalMs);
   try {
-    const { url, init } = buildRequest(provider, { system, messages, maxTokens: opts.maxTokens ?? maxTokens.summary, stream: false });
+    const { url, init } = buildRequest(engine, { system, messages, maxTokens: opts.maxTokens ?? maxTokens.summary, stream: false });
     const res = await fetchWithRetry(provider, url, init, { signal: ac.signal, headerTimeoutMs: timeouts.totalMs, retries });
     const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
     if (!data) throw new UpstreamError(provider, "bad_response", res.status);
-    if (provider === "openai") return String((data.choices as { message?: { content?: string } }[] | undefined)?.[0]?.message?.content ?? "");
+    if (provider !== "anthropic") return String((data.choices as { message?: { content?: string } }[] | undefined)?.[0]?.message?.content ?? "");
     return ((data.content as { text?: string }[] | undefined) ?? []).map((c) => c.text ?? "").join("");
   } catch (e) {
     if (ac.signal.reason instanceof UpstreamError) throw ac.signal.reason;

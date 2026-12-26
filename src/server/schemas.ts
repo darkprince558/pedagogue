@@ -50,6 +50,9 @@ export const SummaryBody = z
   })
   .refine((b) => b.messages.some((m) => m.role === "user"), { message: "Nothing to summarize yet.", path: ["messages"] });
 
+/** Text of the files someone is importing, to pick out topics. */
+export const TopicsBody = z.object({ text: z.string().trim().min(20, "There isn't enough text to find topics in.").max(input.maxImportChars) });
+
 export const SessionId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "Invalid session id");
 
 const shortList = z.array(z.string().max(300)).max(12);
@@ -116,6 +119,7 @@ export const ConceptSchema = z.object({
     .min(0)
     .max(INTERVAL_DAYS.length - 1),
   needBy: Time.nullable().optional(),
+  exam: z.string().max(80).nullable().optional(),
   attempts: z
     .array(
       z.object({

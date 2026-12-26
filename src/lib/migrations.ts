@@ -60,4 +60,12 @@ export const MIGRATIONS: { version: number; statements: string[] }[] = [
       "CREATE INDEX oauth_tokens_expires ON oauth_tokens (expires_at)",
     ],
   },
+  {
+    version: 4,
+    statements: [
+      // `data` is encrypted with a key only the person's browser holds; `id` is a hash of that key.
+      "CREATE TABLE ai_links (id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, used_at INTEGER NOT NULL)",
+      "CREATE INDEX ai_links_used ON ai_links (used_at)",
+    ],
+  },
 ];

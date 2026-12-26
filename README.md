@@ -2,7 +2,7 @@
 
 Learn by explaining. Pick a listener (an eight-year-old, a teenager, an adult or a professor), explain what you're
 studying, and they ask about the part you skipped. What you couldn't answer goes in a notebook and comes back later,
-timed to your exam.
+timed to your exam. Bring slides, notes or a syllabus and it makes a day-by-day plan.
 
 It runs with no keys at all: a library of STEM topics drives a rule-based listener. Add a model key and it can listen to
 anything, look at drawings, and read your notes.
@@ -39,12 +39,15 @@ Every other setting is read once in `src/server/config.ts`, with defaults. `.env
 
 | Path | What |
 | --- | --- |
-| `src/app` | Pages: `/` (site), `/app`, `/notebook`, `/science`, `/connect`, and the API routes |
+| `src/app` | Pages: `/` (site), `/app`, `/plan`, `/notebook`, `/science`, `/connect`, and the API routes |
 | `src/components/studio` | The conversation: `Start`, `Talk`, `WrapUp`, the maths and drawing pads. `useSession` holds its state |
 | `src/components/site` | The website, including the live demos on the front page |
 | `src/content/topics` | The topic library: key ideas, common mistakes, and questions in three voices |
 | `src/lib/math` | The step checker: parses LaTeX or typed maths and says whether each line follows from the last |
 | `src/lib/notebook.ts` | What the notebook stores and when a topic comes back |
+| `src/lib/plan.ts` | Study plans: which day each topic falls on, the daily load, and the calendar file |
+| `src/lib/import` | Reads PDF, PowerPoint, Word, text and flashcard files in the browser, and finds the topics in them |
+| `src/server/own-ai` | Running the listener on the visitor's own ChatGPT plan or OpenRouter account |
 | `src/server/prompts.ts` | The listener's instructions. Age sets how they talk, background sets what they know |
 | `src/server/mcp`, `src/server/oauth` | The connector for AI assistants |
 | `src/content/research.ts` | The studies behind the design, with their limits |
@@ -61,6 +64,12 @@ Every other setting is read once in `src/server/config.ts`, with defaults. `.env
 - **Wrap-up**: you rate yourself first, then see how the listener followed, anything you got wrong, and the loose ends. A
   full written version is there but folded, because trying again first works better.
 - **Notebook**: saved in the browser, and merged with the server copy when signed in.
+- **Plans**: `/plan` turns files or a typed list into notebook topics that share an exam. First explanations fill the first half
+  of the time left; reviews follow. A plan is worked out from the notebook, so nothing extra is stored. Notes for each topic stay
+  in the browser and are never synced.
+- **Your own AI**: `/connect` lets people sign in with an account they have. The credentials are encrypted with a key that lives
+  only in their cookie. Those requests skip the daily caps, are never retried, and don't pre-generate. Claude subscriptions can't
+  be used this way under Anthropic's terms, so Claude works through the connector.
 - **The listener's look**: a drawn character, or the glowing orb (green when it follows, yellow to red when it doesn't; tap it
   to talk). Pick one on the start screen or in settings. Both read the same mood, in `src/components/studio/Figure.tsx`.
 - **Sound**: nothing plays unless you turn on "Read questions aloud".

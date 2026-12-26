@@ -2,15 +2,16 @@ import "server-only";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { findTopic, topicBySlug, TOPICS } from "@/content/topics";
+import { findTopic, namedTopic, topicBySlug, TOPICS } from "@/content/topics";
 import type { Topic } from "@/content/topics/types";
 import { coverage } from "@/lib/coverage";
 import { checkWork } from "@/lib/math";
 import { analyze, coachingTips, paceRange, words } from "@/lib/metrics";
 import { INTERVAL_DAYS, newConcept, openEnds, recordAttempt, setNeedBy, toggleLooseEnd, type Concept } from "@/lib/notebook";
+import { agenda, daysLeft, examNoon, load, planFor } from "@/lib/plan";
 import { ADULT_INDEX, AGE_STOPS, targetGrade } from "@/lib/persona";
 import { ApiError } from "../http";
-import { dueConcepts, editConcept, findConcept, getConcept } from "../notebook";
+import { dueConcepts, editConcept, findConcept, getConcept, mergeNotebook, readNotebook } from "../notebook";
 import type { Scope, TokenUser } from "../oauth/store";
 import { EXPERTISE_IDS, listenerBrief, listenerName, personaOf, voiceOf } from "./listener";
 
@@ -25,6 +26,7 @@ export const PERSONAL_TOOLS: Record<string, Scope> = {
   get_concept: "notebook:read",
   record_explanation: "notebook:write",
   close_loose_end: "notebook:write",
+  plan_exam: "notebook:write",
 };
 
 /** Deterministic but not free; these get a tighter burst limit. */
@@ -33,6 +35,7 @@ export const HEAVY_TOOLS = new Set(["check_work", "review_explanation"]);
 const INSTRUCTIONS = `Pedagogue helps people learn by explaining (the Feynman technique).
 When the user wants to test or deepen their understanding, call be_the_listener and follow the brief: they explain, you ask one question at a time. Don't lecture.
 Use check_work for algebra or calculus steps instead of judging them yourself, and review_explanation for an objective read on something they wrote.
+When they have an exam coming up, offer plan_exam.
 The notebook tools need the user to sign in. Only record an explanation the user actually gave, in their words.`;
 
 const listenerArgs = {
@@ -51,6 +54,7 @@ const ConceptSummary = z.object({
   title: z.string(),
   due_at: Iso,
   exam_at: Iso.nullable(),
+  exam: z.string().nullable().describe("The study plan it belongs to"),
   times_explained: z.number(),
   last_understood: z.number().nullable().describe("0-100, how well the listener followed last time"),
   open_loose_ends: z.array(z.object({ id: z.string(), text: z.string() })),
@@ -60,6 +64,7 @@ const conceptSummary = (c: Concept) => ({
   title: c.title,
   due_at: iso(c.dueAt),
   exam_at: c.needBy ? iso(c.needBy) : null,
+  exam: c.exam ?? null,
   times_explained: c.attempts.length,
   last_understood: c.attempts.at(-1)?.understood ?? null,
   open_loose_ends: openEnds(c).map((e) => ({ id: e.id, text: e.text })),
@@ -365,6 +370,47 @@ function registerPersonalTools(server: McpServer, ctx: McpContext) {
           .reverse()
           .map((a) => ({ at: iso(a.at), listener: a.listener, predicted: a.predicted, understood: a.understood, explanation: a.explanation.slice(0, 2000) }));
         return ok({ ...conceptSummary(c), attempts });
+      }),
+  );
+
+  server.registerTool(
+    "plan_exam",
+    {
+      title: "Plan for an exam",
+      description:
+        "Make a study plan in the user's notebook: each topic gets a day to be explained for the first time, spread over the first half of the time left, and then comes back a few times before the exam. Pull the topics from the user's syllabus, notes or past papers, and agree the list with them first. Calling it again with the same exam name adds topics or moves the date.",
+      inputSchema: {
+        exam: z.string().trim().min(1).max(80).describe("What it's for, e.g. 'Physics midterm'"),
+        date: z.iso.date().describe("Exam day, YYYY-MM-DD"),
+        topics: z.array(z.string().trim().min(1).max(120)).min(1).max(60).describe("Separate ideas, each explainable in about five minutes, in the order to learn them"),
+      },
+      outputSchema: { exam: z.string(), exam_at: Iso, topics: z.array(z.object({ id: z.string(), title: z.string(), explain_on: Iso })), busiest_day: z.number().describe("Most explanations on any one day") },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: meta("notebook:write"),
+    },
+    ({ exam, date, topics }) =>
+      asUser(async (userId) => {
+        const now = Date.now();
+        const at = examNoon(date);
+        if (daysLeft(at, now) < 1) return failed("The exam date has to be after today.");
+        const { concepts } = await readNotebook(userId);
+        const inPlan = concepts.filter((c) => c.exam?.toLowerCase() === exam.toLowerCase());
+        const chosen = new Map(inPlan.map((c) => [c.id, c]));
+        for (const title of topics) {
+          const topic = topicBySlug(title) ?? namedTopic(title);
+          const all = [...chosen.values(), ...concepts];
+          const have = all.find((c) => c.title.toLowerCase() === title.toLowerCase()) ?? all.find((c) => topic && c.topicSlug === topic.slug);
+          const c = have ?? newConcept(crypto.randomUUID(), topic?.slug === title ? topic.title : title, topic?.slug ?? null, now);
+          chosen.set(c.id, c);
+        }
+        const planned = planFor([...chosen.values()], exam, at, now).map((c) => ({ ...c, updatedAt: Math.max(now, (chosen.get(c.id)?.updatedAt ?? 0) + 1) }));
+        await mergeNotebook(userId, planned, Math.max(...planned.map((c) => c.updatedAt)));
+        return ok({
+          exam,
+          exam_at: iso(at),
+          topics: [...planned].sort((a, b) => a.dueAt - b.dueAt).map((c) => ({ id: c.id, title: c.title, explain_on: iso(c.dueAt) })),
+          busiest_day: Math.max(0, ...agenda({ at, concepts: planned }, now).map(load)),
+        });
       }),
   );
 

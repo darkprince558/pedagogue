@@ -33,12 +33,15 @@ describe("review schedule", () => {
   });
 
   it("fits reviews into the time before a deadline, never sooner than a day", () => {
-    expect((nextDue(5, T, T + 20 * DAY_MS) - T) / DAY_MS).toBeCloseTo(5);
-    expect((nextDue(5, T, T + 2 * DAY_MS) - T) / DAY_MS).toBe(1);
+    expect((nextDue(2, T, T + 20 * DAY_MS) - T) / DAY_MS).toBeCloseTo(5);
+    // Settled topics take longer strides, and are left alone at the very end.
+    expect((nextDue(5, T, T + 20 * DAY_MS) - T) / DAY_MS).toBeCloseTo(12);
+    expect(nextDue(3, T, T + 3 * DAY_MS)).toBeGreaterThan(T + 3 * DAY_MS);
+    expect((nextDue(2, T, T + 2 * DAY_MS) - T) / DAY_MS).toBe(1);
     // A deadline that has passed no longer counts.
     expect((nextDue(2, T, T - DAY_MS) - T) / DAY_MS).toBe(7);
     const c = { ...recordAttempt(newConcept("1", "Torque", null, T), attempt(T, 90), []), stage: 4 };
-    expect(gap(setNeedBy(c, T + 10 * DAY_MS, T + 1), T)).toBeCloseTo(3.5);
+    expect(gap(setNeedBy(c, T + 10 * DAY_MS, T + 1), T)).toBeCloseTo(6);
   });
 });
 

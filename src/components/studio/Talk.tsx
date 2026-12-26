@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { tierFor, useLine } from "@/content/messages";
 import { profileOf, type Persona } from "@/lib/persona";
@@ -209,7 +210,7 @@ export default function Talk({ look, s, persona, config, showTranscript, onWrapU
                 <span className="font-hand text-lg leading-none">√x</span>
                 {work ? "Close maths" : "Maths"}
               </Button>
-              {config?.llm && (
+              {config?.llm && config.llm !== "chatgpt" && (
                 <Button
                   kind="plain"
                   aria-pressed={sketching}
@@ -235,6 +236,14 @@ export default function Talk({ look, s, persona, config, showTranscript, onWrapU
         {s.notice || dict.error ? (
           <p role="alert" className="font-semibold text-red">
             {s.notice === "limit" ? capLine : (s.notice ?? dict.error)}
+            {s.notice === "limit" && (
+              <>
+                {" "}
+                <Link href="/connect#own-ai" className="font-semibold underline underline-offset-4">
+                  Carry on with your own AI
+                </Link>
+              </>
+            )}
           </p>
         ) : s.cooling ? (
           <p>Catching my breath. Ready in {s.coolSecs}s.</p>

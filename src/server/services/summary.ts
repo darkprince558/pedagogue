@@ -8,7 +8,7 @@ import { containsPromptLeak } from "../guardrails";
 import type { ChatMessage } from "../history";
 import { sanitizeTopic, summarySystemPrompt, summaryTranscript } from "../prompts";
 import { topicContext } from "./listener";
-import { completeText, extractJson, UpstreamError, type Provider } from "../providers/llm";
+import { completeText, engineName, extractJson, UpstreamError, type Engine } from "../providers/llm";
 
 export function offlineSummary(persona: Persona, messages: ChatMessage[]): Summary {
   const userText = messages
@@ -66,10 +66,10 @@ export function repairSummary(raw: unknown, persona: Persona): Summary {
   };
 }
 
-export async function summarize(provider: Provider | null, persona: Persona, messages: ChatMessage[], signal: AbortSignal, notes?: string): Promise<Summary> {
+export async function summarize(provider: Engine | null, persona: Persona, messages: ChatMessage[], signal: AbortSignal, notes?: string): Promise<Summary> {
   if (!provider) return offlineSummary(persona, messages);
   const raw = await completeText(provider, summarySystemPrompt(persona, { keyPoints: topicContext(persona).keyPoints, notes }), [{ role: "user", content: summaryTranscript(messages) }], { signal });
   const j = extractJson<Record<string, unknown>>(raw);
-  if (!j) throw new UpstreamError(provider, "bad_response", null, "summary was not JSON");
+  if (!j) throw new UpstreamError(engineName(provider), "bad_response", null, "summary was not JSON");
   return repairSummary(j, persona);
 }

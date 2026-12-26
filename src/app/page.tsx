@@ -64,6 +64,9 @@ export default function Home() {
           <div>
             <h2 className="text-balance text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl">Then it comes back, before you forget.</h2>
             <p className="mt-5 text-xl leading-relaxed">Whatever you couldn&apos;t answer goes in your notebook. Tell it when the exam is, and it spaces out the next few tries to fit.</p>
+            <Link href="/plan" className="mt-5 inline-flex min-h-11 items-center text-xl font-semibold underline decoration-pen decoration-[3px] underline-offset-[6px]">
+              Make a plan from your slides or syllabus
+            </Link>
           </div>
           <Comeback />
         </div>
@@ -82,13 +85,13 @@ export default function Home() {
             </Link>
           </div>
           <div>
-            <h2 className="text-balance text-4xl font-bold leading-[1.05] tracking-tight">Already studying with Claude?</h2>
+            <h2 className="text-balance text-4xl font-bold leading-[1.05] tracking-tight">Already have an AI you use?</h2>
             <p className="mt-5 text-xl leading-relaxed">
-              Connect it to Pedagogue and it can quiz you on what&apos;s due, check your algebra with the same engine, and file loose ends in your notebook. It works with any assistant that
-              supports MCP connectors.
+              No need for another subscription. Run Pedagogue on an account you already have, or add it to Claude, where it can quiz you on what&apos;s due, plan for your exam and check your
+              algebra with the same engine.
             </p>
             <Link href="/connect" className="mt-5 inline-flex min-h-11 items-center text-xl font-semibold underline decoration-pen decoration-[3px] underline-offset-[6px]">
-              Connect your assistant
+              Use your own AI
             </Link>
           </div>
         </div>

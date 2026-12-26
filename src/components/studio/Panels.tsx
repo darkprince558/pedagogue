@@ -8,6 +8,7 @@ import { ADULT_INDEX, AGE_STOPS, EXPERTISE, ageLabel, targetGrade, type Persona 
 import { ACCENTS, type Accent, type Look, type Settings } from "@/lib/settings";
 import type { AppConfig, Turn } from "@/lib/types";
 import MathText from "../MathText";
+import { OWN_AI } from "../site/OwnAi";
 import { Button, Toggle } from "../ui";
 
 function Slider({ label, value, display, max, ends, onChange }: { label: string; value: number; display: string; max: number; ends: [string, string]; onChange: (v: number) => void }) {
@@ -100,6 +101,12 @@ export function SettingsPanel({ settings, update, config, engine }: { settings: 
       <div className="border-t-2 border-dashed border-rule pt-3">
         <Account config={config} />
       </div>
+      <p>
+        {config?.ownAi?.linked ? `Running on your ${OWN_AI[config.ownAi.linked]}. ` : ""}
+        <Link href="/connect#own-ai" className="underline underline-offset-4">
+          {config?.ownAi?.linked ? "Change" : "Use your own AI account"}
+        </Link>
+      </p>
       <p className="text-sm text-soft">
         {config && !config.llm && "No AI model is connected here, so the listener follows a script for the built-in topics. "}
         {SPEECH[engine]}{" "}

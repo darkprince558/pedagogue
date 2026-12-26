@@ -51,11 +51,11 @@ describe("public tools, no account", () => {
   it("lists tools with titles, annotations and output schemas", async () => {
     const { tools } = await (await connect()).listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ["be_the_listener", "check_work", "close_loose_end", "find_topics", "get_concept", "get_topic", "open_in_pedagogue", "record_explanation", "review_explanation", "whats_due"].sort(),
+      ["be_the_listener", "check_work", "close_loose_end", "find_topics", "get_concept", "get_topic", "open_in_pedagogue", "plan_exam", "record_explanation", "review_explanation", "whats_due"].sort(),
     );
     for (const t of tools) {
       expect(t.title && t.description && t.outputSchema && t.annotations, t.name).toBeTruthy();
-      expect(t.annotations?.readOnlyHint, t.name).toBe(!["record_explanation", "close_loose_end"].includes(t.name));
+      expect(t.annotations?.readOnlyHint, t.name).toBe(!["record_explanation", "close_loose_end", "plan_exam"].includes(t.name));
     }
   });
 
@@ -208,5 +208,31 @@ describe("the endpoint", () => {
     let last = 200;
     for (let i = 0; i < 400 && last !== 429; i++) last = (await post("null", { "x-forwarded-for": "198.51.100.77" })).status;
     expect(last).toBe(429);
+  });
+});
+
+describe("plan_exam", () => {
+  const date = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const plan = async (c: Client, args: object) => c.callTool({ name: "plan_exam", arguments: args as never });
+
+  it("spreads topics out, reuses what's in the notebook, and can be called again to move the date", async () => {
+    await mergeNotebook("planner", [newConcept("have", "Torque", "torque", 1)]);
+    const c = await connect(await tokenFor("planner"));
+    const first = data(await plan(c, { exam: "Midterm", date: date(20), topics: ["Torque", "Energy levels", "Tides"] })) as unknown as { topics: { id: string; title: string; explain_on: string }[]; busiest_day: number };
+    expect(first.topics.map((t) => t.title)).toEqual(["Torque", "Energy levels", "Tides"]);
+    expect(first.topics[0].id).toBe("have");
+    expect(new Set(first.topics.map((t) => t.explain_on.slice(0, 10))).size).toBe(3);
+    expect(first.busiest_day).toBeGreaterThan(0);
+
+    const again = data(await plan(c, { exam: "midterm", date: date(30), topics: ["Entropy", "Tides"] })) as unknown as typeof first;
+    expect(again.topics).toHaveLength(4);
+    expect(again.topics.map((t) => t.id)).toEqual(expect.arrayContaining(first.topics.map((t) => t.id)));
+    const { due } = data(await c.callTool({ name: "whats_due", arguments: {} })) as unknown as { due: { exam: string; exam_at: string }[] };
+    expect(due[0]).toMatchObject({ exam: "midterm", exam_at: `${date(30)}T12:00:00.000Z` });
+  });
+
+  it("won't plan for a day that has gone", async () => {
+    const r = await plan(await connect(await tokenFor("planner2")), { exam: "X", date: date(-1), topics: ["Torque"] });
+    expect(r.isError).toBe(true);
   });
 });

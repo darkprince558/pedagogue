@@ -8,6 +8,7 @@ import { DAY_MS, newConcept, openEnds, recordAttempt, setNeedBy, toggleLooseEnd,
 import { ADULT_INDEX, AGE_STOPS, DEFAULT_PERSONA, EXPERTISE, type Persona } from "@/lib/persona";
 import { useSettings } from "@/lib/settings";
 import { pickEngine, stopSpeaking, type Engine } from "@/lib/stt";
+import { notesFor, saveNotes } from "@/lib/notes";
 import type { AppConfig, Turn } from "@/lib/types";
 import { useNotebook } from "@/lib/use-notebook";
 import { Brand } from "../Brand";
@@ -26,6 +27,14 @@ type Draft = { persona: Persona; turns: Turn[]; predicted: number | null; notes:
 const PERSONA_KEY = "eb-persona";
 const DRAFT_KEY = "pedagogue-draft";
 
+/** What to say on the way back from signing in to an AI account. */
+const AI_RESULT: Record<string, string> = {
+  connected: "Connected. The listener now runs on your own AI account.",
+  cancelled: "Sign-in was cancelled. You're on the built-in listener.",
+  noplan: "You're signed in to ChatGPT, but it wasn't allowed to share your plan. Try again and accept that part.",
+  failed: "That sign-in didn't go through. Try again in a moment.",
+};
+
 const read = <T,>(store: () => Storage, key: string): T | null => {
   try {
     return JSON.parse(store().getItem(key) ?? "null") as T | null;
@@ -43,7 +52,7 @@ const write = (store: () => Storage, key: string, value: unknown) => {
 };
 
 /** `/app?topic=torque&age=8&level=0&concept=id`. Out-of-range values are ignored. */
-function fromUrl(): { persona: Partial<Persona>; conceptId: string | null; notes: string } {
+function fromUrl(): { persona: Partial<Persona>; conceptId: string | null; notes: string; ai: string } {
   const q = new URLSearchParams(location.search);
   const persona: Partial<Persona> = {};
   const topic = q.get("topic")?.trim().slice(0, 120);
@@ -55,7 +64,7 @@ function fromUrl(): { persona: Partial<Persona>; conceptId: string | null; notes
   if (Number.isInteger(level) && level >= 0 && level < EXPERTISE.length) persona.expertise = level;
   // Notes travel in the fragment, which browsers never send to a server.
   const notes = new URLSearchParams(location.hash.slice(1)).get("notes")?.slice(0, 8000) ?? "";
-  return { persona, conceptId: q.get("concept"), notes };
+  return { persona, conceptId: q.get("concept"), notes, ai: AI_RESULT[q.get("ai") ?? ""] ?? "" };
 }
 
 export default function Studio() {
@@ -69,11 +78,14 @@ export default function Studio() {
   const [predicted, setPredicted] = useState<number | null>(null);
   const [wrap, setWrap] = useState<WrapState>({ status: "loading" });
   const [conceptId, setConceptId] = useState<string | null>(null);
+  const [aiResult, setAiResult] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   // The concept as it was before this conversation, so wrapping up twice doesn't count as two attempts.
   const base = useRef<Concept | null>(null);
   const booted = useRef(false);
+  /** Notes that came from this browser's store rather than being typed just now. */
+  const loaded = useRef("");
 
   const { concepts, save, remove } = useNotebook(!!config?.user);
   const s = useSession({ persona, notes, config, engine, readAloud: settings.speak });
@@ -120,6 +132,7 @@ export default function Studio() {
     const url = fromUrl();
     const remembered = { ...DEFAULT_PERSONA, ...read<Persona>(() => localStorage, PERSONA_KEY), topic: "", ...url.persona };
     if (url.notes) setNotes(url.notes);
+    if (url.ai) setAiResult(url.ai);
     if (location.search || location.hash) history.replaceState(null, "", location.pathname);
     const wanted = url.conceptId ? concepts.find((c) => c.id === url.conceptId) : null;
     const draft = read<Draft>(() => sessionStorage, DRAFT_KEY);
@@ -127,6 +140,7 @@ export default function Studio() {
       const p = { ...remembered, topic: wanted.title };
       setPersonaState(p);
       setConceptId(wanted.id);
+      if (!url.notes) setNotes((loaded.current = notesFor(wanted.id)));
     } else if (!url.persona.topic && draft?.turns?.length && Date.now() - draft.at < DAY_MS) {
       setPersonaState(draft.persona);
       setPredicted(draft.predicted);
@@ -150,7 +164,7 @@ export default function Studio() {
   /** Finds this topic in the notebook, whichever way it was typed. */
   const known = (title: string) => {
     const slug = topicFor(title)?.slug;
-    return concepts.find((c) => (slug && c.topicSlug === slug) || c.title.toLowerCase() === title.trim().toLowerCase()) ?? null;
+    return concepts.find((c) => c.title.toLowerCase() === title.trim().toLowerCase()) ?? concepts.find((c) => slug && c.topicSlug === slug) ?? null;
   };
 
   const wrapUp = async () => {
@@ -180,6 +194,7 @@ export default function Studio() {
         summary.gaps.map((text) => ({ id: crypto.randomUUID(), text })),
       );
       save(next);
+      if (notes !== loaded.current) saveNotes({ [next.id]: (loaded.current = notes) });
       setConceptId(next.id);
       setWrap({ status: "ready", summary });
       haptic("tap");
@@ -188,12 +203,21 @@ export default function Studio() {
     }
   };
 
+  /** Brings along the notes kept for a topic. Notes typed for this conversation are never overwritten by nothing. */
+  const pickNotes = (c: Concept | null) => {
+    const stored = notesFor(c?.id);
+    if (stored) setNotes(stored);
+    else if (notes === loaded.current) setNotes("");
+    loaded.current = stored;
+  };
+
   const startOver = () => {
     reset(null);
     base.current = null;
     setConceptId(null);
     setPredicted(null);
     setNotes("");
+    loaded.current = "";
     setPersona({ topic: "" });
     setPhase("start");
     setRound((n) => n + 1);
@@ -235,19 +259,34 @@ export default function Studio() {
       </header>
 
       <main className="flex flex-1 flex-col">
+        {aiResult && phase !== "wrap" && (
+          <p role="status" className="pop-in mx-auto flex max-w-xl items-center gap-2 px-4 text-center">
+            {aiResult}
+            <Button kind="plain" onClick={() => setAiResult("")}>
+              OK
+            </Button>
+          </p>
+        )}
         {phase === "start" && (
           <Start
             key={round}
             look={settings.look}
             setLook={(look) => updateSettings({ look })}
             persona={persona}
-            setPersona={setPersona}
+            setPersona={(p) => {
+              if (p.topic !== undefined) {
+                setConceptId(null);
+                pickNotes(known(p.topic));
+              }
+              setPersona(p);
+            }}
             notes={notes}
             setNotes={setNotes}
             concepts={concepts}
             onBegin={(guess) => begin(persona, guess, concept ?? known(persona.topic))}
             onResume={(c) => {
               setConceptId(c.id);
+              pickNotes(c);
               setPersona({ topic: c.title });
               setRound((n) => n + 1);
             }}

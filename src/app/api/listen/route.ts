@@ -1,6 +1,6 @@
 import { charge, guard, refundOnError } from "@/server/guard";
-import { readJson, route, tooMany } from "@/server/http";
-import { activeProvider } from "@/server/providers/llm";
+import { ApiError, readJson, route, tooMany } from "@/server/http";
+import { engineFor } from "@/server/own-ai";
 import { hasRemaining, secondsUntilReset, subjectOf } from "@/server/quota";
 import { ListenBody } from "@/server/schemas";
 import { listenerReply } from "@/server/services/listener";
@@ -12,7 +12,9 @@ import { listenerReply } from "@/server/services/listener";
  */
 export const POST = route(async (request) => {
   const [body, identity] = await Promise.all([readJson(request, ListenBody), guard(request, "listen")]);
-  const provider = activeProvider();
+  const { engine, own } = await engineFor(request);
+  // Guessing ahead would spend several requests of their own allowance per answer.
+  if (own && body.speculative) throw new ApiError(409, "no_speculation", "Not available with your own AI account.");
   const headers: Record<string, string> = {
     "Content-Type": "text/plain; charset=utf-8",
     "Cache-Control": "no-store, no-transform",
@@ -20,7 +22,7 @@ export const POST = route(async (request) => {
   };
 
   let refund: (() => Promise<void>) | undefined;
-  if (provider) {
+  if (engine && !own) {
     if (body.speculative) {
       if (!(await hasRemaining("turn", subjectOf(identity)))) throw tooMany(secondsUntilReset(), "daily_limit", "You've reached today's free limit.");
       ({ refund } = await charge(request, identity, "speculative", { llm: true }));
@@ -31,7 +33,7 @@ export const POST = route(async (request) => {
     }
   }
 
-  const reply = await refundOnError(refund, () => listenerReply(provider, body.persona, body.messages, request.signal, { notes: body.notes, sketch: body.sketch }));
+  const reply = await refundOnError(refund, () => listenerReply(engine, body.persona, body.messages, request.signal, { notes: body.notes, sketch: body.sketch }));
   headers["X-Listener"] = reply.source;
   return new Response(reply.stream, { headers });
 });

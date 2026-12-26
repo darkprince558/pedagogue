@@ -28,6 +28,10 @@ const Env = z.object({
   ANTHROPIC_EFFORT: z.enum(["low", "medium", "high"]).catch("low").default("low"),
   OPENAI_BASE_URL: z.url().catch("https://api.openai.com/v1").default("https://api.openai.com/v1"),
   WHISPER_MODEL: str("whisper-1"),
+  OPENAI_SIGNIN_CLIENT_ID: optional,
+  OPENAI_SIGNIN_MODEL: optional,
+  OPENROUTER_URL: z.url().catch("https://openrouter.ai").default("https://openrouter.ai"),
+  OPENROUTER_MODEL: str("openrouter/free"),
 
   LLM_LISTENER_MAX_TOKENS: int(1200, 16, 8000),
   LLM_SUMMARY_MAX_TOKENS: int(4000, 64, 16_000),
@@ -109,6 +113,13 @@ export const config = {
     },
     retries: env.LLM_RETRIES,
   },
+  /** People running the listener on their own AI account instead of the server's key. */
+  ownAi: {
+    chatgptClientId: env.OPENAI_SIGNIN_CLIENT_ID,
+    chatgptModel: env.OPENAI_SIGNIN_MODEL,
+    openrouterUrl: env.OPENROUTER_URL.replace(/\/+$/, ""),
+    openrouterModel: env.OPENROUTER_MODEL,
+  },
   stt: {
     deepgram: { grantUrl: "https://api.deepgram.com/v1/auth/grant", tokenTtlSeconds: env.DEEPGRAM_TOKEN_TTL_SECONDS, timeoutMs: env.DEEPGRAM_TIMEOUT_MS },
     whisper: { model: env.WHISPER_MODEL, maxBytes: env.WHISPER_MAX_BYTES, timeoutMs: env.WHISPER_TIMEOUT_MS },
@@ -153,13 +164,15 @@ export const config = {
     maxMessageChars: env.MAX_MESSAGE_CHARS,
     maxTopicChars: 120,
     maxNotesChars: 8_000,
+    /** Text of imported files sent for picking out topics. */
+    maxImportChars: 60_000,
     maxSketchChars: 400_000,
     maxTurns: 500,
     /** Listener history sent upstream: first `keepFirst` messages plus as many recent ones as fit. */
     history: { charBudget: env.HISTORY_CHAR_BUDGET, keepFirst: 2, maxMessages: 60 },
     summaryTranscriptChars: env.SUMMARY_TRANSCRIPT_CHARS,
   },
-  retention: { sessionDays: env.SESSION_RETENTION_DAYS, usageDays: 2, tombstoneDays: 365, oauthClientDays: 180 },
+  retention: { sessionDays: env.SESSION_RETENTION_DAYS, usageDays: 2, tombstoneDays: 365, aiLinkDays: 90, oauthClientDays: 180 },
   /** Per account. `batch` is the most concepts one PUT may carry. */
   notebook: { maxConcepts: 2000, maxTotalBytes: 16 * 1024 * 1024, batch: 2000 },
   oauth: {

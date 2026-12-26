@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { mergeNotebooks, type Concept } from "./notebook";
+import { saveNotes } from "./notes";
 
 /**
  * The notebook lives in this browser first, so it works without an account. When someone is signed in
@@ -99,17 +100,27 @@ export function useNotebook(isSignedIn = false) {
     })();
   }, [isSignedIn]);
 
-  const save = useCallback((c: Concept) => {
-    write(mergeNotebooks(read().filter((x) => x.id !== c.id), [c]));
-    if (signedIn) void push([c]);
+  const saveAll = useCallback((cs: Concept[]) => {
+    if (!cs.length) return;
+    const ids = new Set(cs.map((c) => c.id));
+    write(mergeNotebooks(read().filter((x) => !ids.has(x.id)), cs));
+    if (signedIn) void push(cs);
+  }, []);
+  const save = useCallback((c: Concept) => saveAll([c]), [saveAll]);
+
+  /** Adds topics from a downloaded copy. Where both have a topic, the one changed last is kept. */
+  const restore = useCallback((cs: Concept[]) => {
+    write(mergeNotebooks(read(), cs));
+    if (signedIn) void push(cs);
   }, []);
 
   const remove = useCallback((id: string) => {
     write(read().filter((x) => x.id !== id));
+    saveNotes({ [id]: "" });
     if (!signedIn) return;
     setPendingRemovals([...pendingRemovals(), id]);
     void removeRemote(id);
   }, []);
 
-  return { concepts, save, remove };
+  return { concepts, save, saveAll, restore, remove };
 }

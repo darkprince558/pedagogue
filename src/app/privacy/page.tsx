@@ -22,6 +22,10 @@ export default function PrivacyPage() {
           your wrap-up can be written. To keep replies quick, the app may start on the next question while you&apos;re still talking, so unfinished sentences can be sent too. Drawings
           and pasted notes are never saved on our server.
         </p>
+        <p>
+          Files you open are read inside your browser and never uploaded. Only if you press &ldquo;Find topics with AI&rdquo; is their text sent to the AI provider, and we don&apos;t keep it. The
+          notes for each topic stay in this browser, even when you&apos;re signed in, and go to the provider only while you explain that topic.
+        </p>
         <p>Maths steps are checked inside your browser.</p>
       </Block>
       <Block title="If you don't sign in">
@@ -41,6 +45,13 @@ export default function PrivacyPage() {
         </p>
         <p>
           After you delete your account we keep a scrambled version of your account ID for a year, so an old device can&apos;t quietly put your notebook back. It holds nothing you wrote.
+        </p>
+      </Block>
+      <Block title="If you use your own AI account">
+        <p>
+          When you sign in with ChatGPT or OpenRouter, what you say goes to them through our server under your account, and their privacy policy and your settings there apply. We ask for access to
+          the AI only, not your name or email. The access they give us is stored encrypted, and the key is held in a cookie in your browser, so our database can&apos;t unlock it by itself. It&apos;s deleted
+          when you disconnect, or after 90 days.
         </p>
       </Block>
       <Block title="If you connect an AI assistant">

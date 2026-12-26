@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useId, useMemo, useState } from "react";
 import { TOPICS } from "@/content/topics";
+import { ACCEPT, readFile, ReadError } from "@/lib/import";
+import { notesAbout } from "@/lib/import/topics";
 import { isDue, openEnds, type Concept } from "@/lib/notebook";
 import type { Persona } from "@/lib/persona";
 import type { Look } from "@/lib/settings";
@@ -51,7 +53,8 @@ export default function Start({
   const [text, setText] = useState(persona.topic);
   const [step, setStep] = useState<"topic" | "rate" | "prepare">(persona.topic ? "rate" : "topic");
   const [tuning, setTuning] = useState(false);
-  const [showNotes, setShowNotes] = useState(!!notes);
+  const [fileError, setFileError] = useState("");
+  const [showNotes, setShowNotes] = useState(false);
   // Set after mount: the page is prerendered, and "today" only means something in the browser.
   const [now, setNow] = useState(0);
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -143,18 +146,26 @@ export default function Start({
           </div>
           {!q && due.length > 0 && (
             <div className="mt-8 border-t-2 border-dashed border-rule pt-5">
-              <h2 className="font-bold">Ready to explain again</h2>
+              <h2 className="font-bold">{due.some((c) => c.attempts.length) ? "Ready to explain again" : "Planned for today"}</h2>
               <ul className="mt-1">
                 {due.map((c) => (
                   <li key={c.id}>
                     <button type="button" onClick={() => onResume(c)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-3 text-left hover:bg-pad">
                       <span className="min-w-0 truncate text-lg">{c.title}</span>
-                      <span className="shrink-0 text-soft">{openEnds(c).length ? `${openEnds(c).length} loose end${openEnds(c).length > 1 ? "s" : ""}` : "from memory"}</span>
+                      <span className="shrink-0 text-soft">{openEnds(c).length ? `${openEnds(c).length} loose end${openEnds(c).length > 1 ? "s" : ""}` : c.attempts.length ? "from memory" : c.exam ? `for ${c.exam}` : "new"}</span>
                     </button>
                   </li>
                 ))}
               </ul>
             </div>
+          )}
+          {!q && (
+            <p className="mt-6 text-center text-soft">
+              Exam coming up?{" "}
+              <Link href="/plan" className="inline-flex min-h-11 items-center font-semibold text-ink underline decoration-pen decoration-2 underline-offset-4">
+                Make a plan from your notes
+              </Link>
+            </p>
           )}
         </form>
       )}
@@ -178,8 +189,25 @@ export default function Start({
           {showNotes && (
             <div className="pop-in mt-2 text-left">
               <label htmlFor="notes" className="text-[15px] text-soft">
-                Paste lecture notes or a syllabus. The listener uses them to notice what you leave out, and won&apos;t read them back to you.
+                Paste or open your lecture notes. The listener uses them to notice what you leave out, and won&apos;t read them back to you.
               </label>
+              <input
+                type="file"
+                accept={ACCEPT}
+                aria-label="Open notes from a file"
+                className="mt-2 block w-full text-[15px] text-soft file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-full file:border-2 file:border-solid file:border-ink/80 file:bg-card file:px-4 file:font-semibold file:text-ink"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  setFileError("");
+                  try {
+                    setNotes(notesAbout(await readFile(file), persona.topic));
+                  } catch (err) {
+                    setFileError(err instanceof ReadError ? err.message : "That file wouldn't open.");
+                  }
+                }}
+              />
+              {fileError && <p role="alert" className="mt-1 text-red">{fileError}</p>}
               <textarea id="notes" value={notes} maxLength={8000} onChange={(e) => setNotes(e.target.value)} rows={5} className="mt-2 w-full rounded-xl border-2 border-ink/80 bg-card p-3 outline-none focus:border-pen" />
             </div>
           )}

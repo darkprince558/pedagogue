@@ -1,6 +1,7 @@
 "use client";
 
 import { signOut } from "next-auth/react";
+import { clearNotes } from "@/lib/notes";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui";
@@ -65,6 +66,7 @@ export function DeleteAccountButton() {
       url="/api/account"
       onDone={() => {
         localStorage.removeItem("pedagogue-notebook");
+        clearNotes();
         void signOut({ redirectTo: "/" });
       }}
     />

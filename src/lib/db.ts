@@ -81,6 +81,7 @@ export async function purgeExpired(client: Client, now = Date.now()): Promise<vo
       { sql: "DELETE FROM usage WHERE day < ?", args: [dayKey(now - retention.usageDays * DAY_MS)] },
       { sql: "DELETE FROM notebook WHERE deleted_at < ?", args: [now - retention.tombstoneDays * DAY_MS] },
       { sql: "DELETE FROM notebook_wipes WHERE wiped_at < ?", args: [now - retention.tombstoneDays * DAY_MS] },
+      { sql: "DELETE FROM ai_links WHERE used_at < ?", args: [now - retention.aiLinkDays * DAY_MS] },
       { sql: "DELETE FROM oauth_codes WHERE expires_at < ?", args: [now - DAY_MS] },
       // Rotated and expired tokens stay for a while: a replayed refresh token has to be recognised to be punished.
       { sql: "DELETE FROM oauth_tokens WHERE expires_at < ?", args: [now - DAY_MS] },

@@ -18,7 +18,9 @@ export type Summary = {
 };
 
 export type AppConfig = {
-  llm: "openai" | "anthropic" | null;
+  llm: "openai" | "anthropic" | "openrouter" | "chatgpt" | null;
+  /** The visitor's own AI account, and whether ChatGPT sign-in is offered here. */
+  ownAi: { linked: "openrouter" | "chatgpt" | null; chatgpt: boolean };
   stt: { deepgram: boolean; whisper: boolean };
   auth: boolean;
   user: { id: string; name: string | null; email: string | null; image: string | null } | null;

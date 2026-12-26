@@ -5,7 +5,8 @@ import { ButtonLink } from "../ui";
 
 const NAV = [
   ["/science", "Research"],
-  ["/connect", "Use it in Claude"],
+  ["/connect", "Use your own AI"],
+  ["/plan", "Exam plan"],
   ["/notebook", "Notebook"],
 ] as const;
 

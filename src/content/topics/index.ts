@@ -36,6 +36,12 @@ const NAMES = TOPICS.map((topic) => {
   };
 });
 
+/** The library topic a title is the name of, not merely related to. */
+export function namedTopic(title: string): Topic | null {
+  const label = key(title);
+  return (label && NAMES.find((n) => n.exact.has(label))?.topic) || null;
+}
+
 /** Longer texts must name the topic this early, or name it twice, to count as being about it. */
 const EARLY_WORDS = 12;
 const LABEL_WORDS = 8;
@@ -64,4 +70,15 @@ export function findTopic(text: string): Topic | null {
 function tokensOf(text: string): string[] {
   // "integral" is also an ordinary adjective ("an integral part of").
   return textTokens(text.slice(0, 4000).replace(/\bintegral (part|role|component|member)\b/gi, "$1"));
+}
+
+/** Library topics a long text talks about, most often named first. */
+export function mentionedTopics(text: string): { topic: Topic; count: number }[] {
+  const words = textTokens(text);
+  const at = new Map<string, number[]>();
+  words.forEach((w, i) => (at.get(w)?.push(i) ?? at.set(w, [i])));
+  return NAMES.flatMap(({ topic, phrases }) => {
+    const hits = new Set(phrases.flatMap(([first, ...rest]) => (at.get(first) ?? []).filter((i) => rest.every((w, k) => words[i + k + 1] === w))));
+    return hits.size ? [{ topic, count: hits.size }] : [];
+  }).sort((a, b) => b.count - a.count);
 }

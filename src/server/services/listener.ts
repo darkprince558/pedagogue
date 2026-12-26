@@ -7,9 +7,9 @@ import { config } from "../config";
 import { detectManipulation, headerLine, ListenerOutputFilter, sanitizeHistory } from "../guardrails";
 import { trimHistory, type ChatMessage } from "../history";
 import { listenerSystemPrompt, refusalFor, type ListenerContext } from "../prompts";
-import { streamText, type Provider } from "../providers/llm";
+import { engineName, streamText, type Engine } from "../providers/llm";
 
-export type ListenerReply = { stream: ReadableStream<Uint8Array>; source: Provider | "offline" };
+export type ListenerReply = { stream: ReadableStream<Uint8Array>; source: string };
 
 /** Validates model output on the fly and closes as soon as the question is complete. */
 export function listenerFilterStream(kid: boolean): TransformStream<string, string> {
@@ -34,7 +34,7 @@ export function topicContext(persona: Persona): Pick<ListenerContext, "keyPoints
 }
 
 export async function listenerReply(
-  provider: Provider | null,
+  provider: Engine | null,
   persona: Persona,
   messages: ChatMessage[],
   signal: AbortSignal,
@@ -55,5 +55,5 @@ export async function listenerReply(
     signal,
     image: extra.sketch,
   });
-  return { stream: upstream.pipeThrough(listenerFilterStream(kid)).pipeThrough(new TextEncoderStream()), source: provider };
+  return { stream: upstream.pipeThrough(listenerFilterStream(kid)).pipeThrough(new TextEncoderStream()), source: engineName(provider) };
 }

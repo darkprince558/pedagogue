@@ -116,7 +116,14 @@ export function route<C = unknown>(handler: Handler<C>): Handler<C> {
       if (err instanceof ApiError) return errorResponse(err);
       if (request.signal.aborted) return new Response(null, { status: 499 });
       if (err instanceof UpstreamError) {
-        console.error(`[api] upstream ${err.message}`, err.detail);
+        // Their own account's errors can echo what they wrote, so those bodies stay out of the logs.
+        const own = err.provider === "openrouter" || err.provider === "chatgpt";
+        console.error(`[api] upstream ${err.message}`, own ? "" : err.detail);
+        if (own && (err.status === 429 || err.status === 402 || err.status === 403)) {
+          const who = err.provider === "chatgpt" ? "ChatGPT plan" : "OpenRouter account";
+          return errorResponse(new ApiError(429, "own_ai_limit", `Your ${who} has no room for this right now. Try later, or disconnect it in Settings to use the built-in listener.`));
+        }
+        if (own && err.status === 401) return errorResponse(new ApiError(409, "own_ai_ended", "Your AI account didn't accept that. Disconnect it in Settings, then connect it again."));
         if (err.kind === "timeout") return errorResponse(new ApiError(504, "upstream_timeout", "The AI service took too long. Please try again."));
         if (err.status === 429) return errorResponse(new ApiError(503, "upstream_busy", "The AI service is busy. Try again in a few seconds.", { "Retry-After": "5" }));
         return errorResponse(new ApiError(502, "upstream_error", "Couldn't reach the AI service. Please try again."));
