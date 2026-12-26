@@ -40,3 +40,24 @@ export const UserIcon = ({ className }: P) => (
     <path d="M4 21a8 8 0 0 1 16 0" />
   </svg>
 );
+export const MicIcon = ({ className }: P) => (
+  <svg {...base} strokeWidth={2.1} className={className} aria-hidden>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+  </svg>
+);
+export const StopIcon = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden>
+    <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
+  </svg>
+);
+export const PencilIcon = ({ className }: P) => (
+  <svg {...base} strokeWidth={2} className={className} aria-hidden>
+    <path d="M4 20l1.2-4.6L16.4 4.2a1.8 1.8 0 0 1 2.6 0l.8.8a1.8 1.8 0 0 1 0 2.6L8.6 18.8 4 20zM14.5 6.2l3.3 3.3" />
+  </svg>
+);
+export const BookIcon = ({ className }: P) => (
+  <svg {...base} className={className} aria-hidden>
+    <path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M3.5 7H7M3.5 12H7M3.5 17H7M11 8h4.5" />
+  </svg>
+);

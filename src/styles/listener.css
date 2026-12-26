@@ -1,0 +1,193 @@
+/* The listener character. Colours follow the conversation: green while you talk, orange while it thinks,
+   then warm when it's lost and green when it follows. Never an alarm red: being unclear is normal. */
+@property --ls {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f6c431;
+}
+.listener {
+  --ls: #f6c431;
+  --ls-ink: #1b2330;
+  --gx: 0px;
+  --gy: 0px;
+  --lv: 0;
+  display: block;
+  overflow: visible;
+  transition: --ls 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.listener[data-mood="listening"],
+.listener[data-mood="got"] {
+  --ls: #63c77f;
+}
+.listener[data-mood="thinking"] {
+  --ls: #ffa24a;
+}
+.listener[data-mood="lost"] {
+  --ls: #ff8f78;
+}
+.listener[data-mood="partly"] {
+  --ls: #f9cf4b;
+}
+/* On a coloured band the character goes white so it stands out. */
+.listener.ls-plain {
+  --ls: #fff;
+}
+.ls-body {
+  fill: color-mix(in oklab, var(--ls) 82%, #7a4a1c);
+}
+.ls-shade,
+.ls-lid {
+  fill: var(--ls);
+}
+.ls-outline {
+  fill: none;
+  stroke: var(--ls-ink);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+.ls-line {
+  fill: none;
+  stroke: var(--ls-ink);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ls-thin {
+  stroke-width: 4;
+}
+.ls-lens {
+  fill: rgb(255 255 255 / 0.4);
+}
+.ls-ink {
+  fill: var(--ls-ink);
+}
+.ls-hair {
+  fill: var(--ls-ink);
+  stroke: var(--ls-ink);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+.ls-open {
+  fill: #7d2431;
+}
+.ls-shadow {
+  fill: var(--ls-ink);
+  opacity: 0.13;
+}
+.dark .ls-shadow {
+  fill: #000;
+  opacity: 0.5;
+}
+/* On a dark page the ink outline needs a light rim to stay legible. */
+.dark .listener .ls-hair {
+  stroke: #46546a;
+  fill: #2c384a;
+}
+
+.ls-hop,
+.ls-tilt,
+.ls-breathe,
+.ls-face {
+  transform-origin: 120px 218px;
+}
+.ls-tilt {
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-mood="lost"] .ls-tilt {
+  transform: rotate(-7deg);
+}
+[data-mood="thinking"] .ls-tilt {
+  transform: rotate(3deg);
+}
+[data-mood="listening"] .ls-tilt {
+  transform: rotate(4deg) translateY(1px);
+}
+.ls-gaze {
+  transform: translate(var(--gx), var(--gy));
+  transition: transform 160ms ease-out;
+}
+[data-mood="thinking"] .ls-gaze {
+  transform: translate(5px, -6px);
+}
+.ls-brow {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ls-breathe {
+  scale: calc(1 - var(--lv) * 0.035) calc(1 + var(--lv) * 0.09);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .listener:not([data-still]) .ls-breathe {
+    animation: ls-breathe 4.6s ease-in-out infinite;
+  }
+  .listener:not([data-still]) .ls-blink {
+    animation: ls-blink 5.2s linear infinite;
+  }
+  .listener[data-mood="thinking"]:not([data-still]) .ls-tilt {
+    animation: ls-ponder 1.9s ease-in-out infinite alternate;
+  }
+  .listener[data-mood="got"]:not([data-still]) .ls-hop {
+    animation: ls-hop 720ms cubic-bezier(0.3, 0, 0.3, 1);
+  }
+  .listener[data-mood="lost"]:not([data-still]) .ls-hop {
+    animation: ls-huh 520ms ease-out;
+  }
+  .listener:not([data-still]) .ls-mouth {
+    animation: ls-mouth 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
+@keyframes ls-breathe {
+  50% {
+    transform: scale(0.988, 1.02);
+  }
+}
+@keyframes ls-blink {
+  0%,
+  95.5%,
+  100% {
+    transform: scaleY(1);
+  }
+  97.6% {
+    transform: scaleY(0.06);
+  }
+}
+@keyframes ls-ponder {
+  from {
+    transform: rotate(1deg);
+  }
+  to {
+    transform: rotate(5deg);
+  }
+}
+@keyframes ls-hop {
+  0% {
+    transform: scale(1.06, 0.9);
+  }
+  38% {
+    transform: translateY(-24px) scale(0.96, 1.05);
+  }
+  70% {
+    transform: translateY(0) scale(1.05, 0.93);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes ls-huh {
+  0% {
+    transform: translateX(0);
+  }
+  35% {
+    transform: translateX(-7px) rotate(-2deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes ls-mouth {
+  from {
+    transform: scale(0.6, 0.4);
+  }
+}

@@ -1,5 +1,5 @@
 import "server-only";
-import { consumeQuota, dayKey, getUsage, refundQuota, type QuotaCheck } from "@/lib/db";
+import { consumeQuota, dayKey, getUsages, refundQuota, type QuotaCheck } from "@/lib/db";
 import { config } from "./config";
 import type { Identity } from "./identity";
 
@@ -28,22 +28,22 @@ export function quotaChecks(bucket: QuotaBucket, s: Subject, limits = config.lim
 const GLOBAL_LLM_KEY = "global:llm";
 
 export type ConsumeResult =
-  | { ok: true; usage: UsageState; refund: () => void }
+  | { ok: true; usage: UsageState; refund: () => Promise<void> }
   | { ok: false; scope: "daily" | "global"; retryAfterSec: number };
 
 /** Counts one unit against a daily bucket. `llm` calls also count toward the server-wide ceiling. */
-export function consume(bucket: QuotaBucket, s: Subject, opts: { llm: boolean }): ConsumeResult {
+export async function consume(bucket: QuotaBucket, s: Subject, opts: { llm: boolean }): Promise<ConsumeResult> {
   const own = quotaChecks(bucket, s);
   const global = opts.llm && config.limits.globalDailyLlmCalls > 0 ? [{ key: GLOBAL_LLM_KEY, limit: config.limits.globalDailyLlmCalls }] : [];
   const checks = [...own, ...global];
   const day = dayKey();
-  const res = consumeQuota(checks, day);
+  const res = await consumeQuota(checks, day);
   if (!res.ok) return { ok: false, scope: res.key === GLOBAL_LLM_KEY ? "global" : "daily", retryAfterSec: secondsUntilReset() };
   let refunded = false;
-  const refund = () => {
+  const refund = async () => {
     if (refunded) return;
     refunded = true;
-    refundQuota(
+    await refundQuota(
       checks.map((c) => c.key),
       day,
     );
@@ -52,14 +52,13 @@ export function consume(bucket: QuotaBucket, s: Subject, opts: { llm: boolean })
 }
 
 /** Read-only view of the turn allowance for the UI. */
-export function readUsage(s: Subject, bucket: QuotaBucket = "turn"): UsageState {
+export async function readUsage(s: Subject, bucket: QuotaBucket = "turn"): Promise<UsageState> {
   const checks = quotaChecks(bucket, s);
-  const day = dayKey();
-  return usageFrom(bucket, s, checks, checks.map((c) => getUsage(c.key, day)));
+  return usageFrom(bucket, s, checks, await getUsages(checks.map((c) => c.key)));
 }
 
-export function hasRemaining(bucket: QuotaBucket, s: Subject): boolean {
-  const u = readUsage(s, bucket);
+export async function hasRemaining(bucket: QuotaBucket, s: Subject): Promise<boolean> {
+  const u = await readUsage(s, bucket);
   return u.limit === 0 || u.used < u.limit;
 }
 

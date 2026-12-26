@@ -13,13 +13,13 @@
 
   /* Menus and the summary dialog opening: an expo-style ease-out that arrives deliberately and settles softly. */
   --ease-open: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-open: 705ms;
+  --dur-open: 300ms;
   /* The transcript drawer: long travel, so a gentler glide. */
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-sheet: 740ms;
+  --dur-sheet: 420ms;
   /* Everything closing: a quick ease-out. */
   --ease-close: cubic-bezier(0.25, 1, 0.5, 1);
-  --dur-close: 337ms;
+  --dur-close: 200ms;
 
   --dur-press: 120ms;
   --dur-fast: 180ms;
@@ -156,88 +156,3 @@ html.theme-fade *::after {
     filter var(--dur-slow) var(--ease-out);
 }
 
-/* ---- Brand mark ---- */
-
-/* Tinted by the orb's state from Studio; registered so tint changes cross-fade instead of jumping. */
-@property --mark-tint {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #c4c7cf;
-}
-.dark .brand {
-  --mark-tint: #70747c;
-}
-.brand {
-  transition: --mark-tint var(--dur-slow) var(--ease-out);
-}
-.brand-mark {
-  position: relative;
-  display: inline-block;
-  width: 0.875rem;
-  height: 0.875rem;
-  scale: 1;
-  transition: scale var(--dur-open) var(--ease-open);
-}
-.brand-mark::before,
-.brand-mark::after {
-  content: "";
-  position: absolute;
-  border-radius: 9999px;
-  /* Same 5.6 s breath as the idle orb. */
-  animation: 5.6s var(--ease-in-out) infinite;
-}
-.brand-mark::before {
-  inset: -0.4rem;
-  background: radial-gradient(closest-side, color-mix(in oklab, var(--mark-tint) 70%, transparent), transparent);
-  animation-name: brand-glow;
-}
-.brand-mark::after {
-  inset: 0;
-  background: radial-gradient(
-    circle at 34% 30%,
-    #fff 0,
-    color-mix(in oklab, var(--mark-tint) 45%, white) 30%,
-    var(--mark-tint) 70%,
-    color-mix(in oklab, var(--mark-tint) 72%, black) 100%
-  );
-  box-shadow: inset 0 -1px 1.5px rgb(0 0 0 / 0.18);
-  animation-name: brand-breathe;
-}
-.brand:hover .brand-mark {
-  scale: 1.22;
-}
-.brand:active .brand-mark {
-  scale: 0.88;
-  transition-duration: var(--dur-press);
-  transition-timing-function: var(--ease-out);
-}
-@keyframes brand-breathe {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  40% {
-    transform: scale(1.09);
-  }
-}
-@keyframes brand-glow {
-  0%,
-  100% {
-    opacity: 0.3;
-    transform: scale(0.8);
-  }
-  40% {
-    opacity: 0.85;
-    transform: scale(1.15);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .brand-mark::before,
-  .brand-mark::after {
-    animation: none;
-  }
-  .brand-mark::before {
-    opacity: 0.5;
-  }
-}

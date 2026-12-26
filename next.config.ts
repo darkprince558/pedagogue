@@ -33,11 +33,16 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  output: "standalone", // the Dockerfile copies .next/standalone
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Assistants open the sign-in flow in a popup and wait for it to report back; same-origin COOP would cut that link.
+      { source: "/:area(oauth|api/oauth|api/auth)/:path*", headers: [{ key: "Cross-Origin-Opener-Policy", value: "unsafe-none" }] },
+    ];
   },
   turbopack: {
     rules: {

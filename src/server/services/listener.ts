@@ -1,13 +1,15 @@
 import "server-only";
+import { findTopic, topicBySlug } from "@/content/topics";
+import type { Topic } from "@/content/topics/types";
 import { offlineListenerText, offlineStream } from "@/lib/offline";
 import { isChild, type Persona } from "@/lib/persona";
 import { config } from "../config";
 import { detectManipulation, headerLine, ListenerOutputFilter, sanitizeHistory } from "../guardrails";
 import { trimHistory, type ChatMessage } from "../history";
-import { listenerSystemPrompt, refusalFor } from "../prompts";
-import { streamText, type Provider } from "../providers/llm";
+import { listenerSystemPrompt, refusalFor, type ListenerContext } from "../prompts";
+import { engineName, streamText, type Engine } from "../providers/llm";
 
-export type ListenerReply = { stream: ReadableStream<Uint8Array>; source: Provider | "offline" };
+export type ListenerReply = { stream: ReadableStream<Uint8Array>; source: string };
 
 /** Validates model output on the fly and closes as soon as the question is complete. */
 export function listenerFilterStream(kid: boolean): TransformStream<string, string> {
@@ -25,11 +27,18 @@ export function listenerFilterStream(kid: boolean): TransformStream<string, stri
   });
 }
 
+/** What a full explanation of a library topic contains, so the model can notice what's missing. */
+export function topicContext(persona: Persona): Pick<ListenerContext, "keyPoints" | "misconceptions"> {
+  const t: Topic | null | undefined = persona.topic ? (topicBySlug(persona.topic) ?? findTopic(persona.topic)) : null;
+  return t ? { keyPoints: t.keyPoints.map((k) => k.point), misconceptions: t.misconceptions.map((m) => m.wrong) } : {};
+}
+
 export async function listenerReply(
-  provider: Provider | null,
+  provider: Engine | null,
   persona: Persona,
   messages: ChatMessage[],
   signal: AbortSignal,
+  extra: { notes?: string; sketch?: string } = {},
 ): Promise<ListenerReply> {
   const last = messages[messages.length - 1].content;
   const manipulation = detectManipulation(last);
@@ -41,9 +50,10 @@ export async function listenerReply(
   }
 
   const history = sanitizeHistory(trimHistory(messages), kid);
-  const upstream = await streamText(provider, listenerSystemPrompt(persona, manipulation), history, {
+  const upstream = await streamText(provider, listenerSystemPrompt(persona, manipulation, { ...topicContext(persona), notes: extra.notes, sketch: !!extra.sketch }), history, {
     maxTokens: config.llm.maxTokens.listener,
     signal,
+    image: extra.sketch,
   });
-  return { stream: upstream.pipeThrough(listenerFilterStream(kid)).pipeThrough(new TextEncoderStream()), source: provider };
+  return { stream: upstream.pipeThrough(listenerFilterStream(kid)).pipeThrough(new TextEncoderStream()), source: engineName(provider) };
 }

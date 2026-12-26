@@ -23,6 +23,7 @@ export function parseListener(raw: string): { meta: Meta | null; question: strin
         u: typeof j.u === "number" ? Math.max(0, Math.min(100, j.u)) : null,
         j: Array.isArray(j.j) ? j.j.map(String).slice(0, 6) : [],
         g: typeof j.g === "string" ? j.g : "",
+        ...(typeof j.e === "string" && j.e && { e: j.e }),
       };
     } catch {
       // malformed header: still show the question

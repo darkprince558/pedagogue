@@ -1,90 +1,150 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
-/* Phones held sideways: too short to stack the orb above the question. */
+/* Phones held sideways: too short to stack the listener above the question. */
 @custom-variant short (@media (orientation: landscape) and (max-height: 500px));
 /* Finger-sized hit areas even when a sideways phone crosses the sm breakpoint. */
 @custom-variant touch (@media (pointer: coarse));
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-ui), system-ui, sans-serif;
+  --font-hand: var(--font-shantell), "Comic Sans MS", cursive;
+  --color-paper: var(--paper);
+  --color-pad: var(--pad);
+  --color-rule: var(--rule);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-card: var(--card);
+  --color-pen: var(--accent);
+  --color-red: var(--red-pen);
+  --color-mark: var(--mark);
 }
 
+/* Engineering-pad paper, one ballpoint, a red pen and a highlighter. */
 :root {
-  --accent: #6366f1;
+  --paper: #f7f9ee;
+  --pad: #e9f0d3;
+  --rule: #cbdaa9;
+  --card: #ffffff;
+  --ink: #1b2330;
+  --soft: #5a6474;
+  --accent-base: #2443c9;
+  --accent: var(--accent-base);
+  --red-pen: #c93a26;
+  --mark: #ffe566;
+  --good: #23803f;
   color-scheme: light;
 }
 
 :root.dark {
+  --paper: #14191f;
+  --pad: #1b222a;
+  --rule: #2b3640;
+  --card: #1f2730;
+  --ink: #edf0e6;
+  --soft: #a0aab5;
+  --accent: color-mix(in oklab, var(--accent-base) 45%, #dfe6ff);
+  --red-pen: #ff9280;
+  --mark: #6d5f13;
+  --good: #7fd598;
   color-scheme: dark;
 }
 
 body {
-  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  background: #fbfbfd;
-  color: #18181b;
+  background: var(--paper);
+  color: var(--ink);
 }
 
-:root.dark body {
-  background: #000;
-  color: #f4f4f5;
+/* Engineering-pad grid: five fine squares to each heavy one. */
+.pad-grid {
+  --cell: 14px;
+  background-color: var(--pad);
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--rule) 85%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--rule) 85%, transparent) 1px, transparent 1px),
+    linear-gradient(color-mix(in oklab, var(--rule) 38%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--rule) 38%, transparent) 1px, transparent 1px);
+  background-size:
+    calc(var(--cell) * 5) calc(var(--cell) * 5),
+    calc(var(--cell) * 5) calc(var(--cell) * 5),
+    var(--cell) var(--cell),
+    var(--cell) var(--cell);
 }
 
-/* Unlayered so it overrides the Orb button's own size utilities; sized from both axes so it never crowds the text. */
-.orb-slot {
-  --orb-size: clamp(8rem, min(58vw, 34dvh), 16rem);
-  flex-shrink: 0;
+/* The listener's words. Younger listeners write more loosely: --informal is 0-100, set from age. */
+.voice {
+  font-family: var(--font-hand);
+  font-weight: 560;
+  font-variation-settings: "INFM" var(--informal, 40), "BNCE" 0;
+  line-height: 1.22;
+  text-wrap: balance;
 }
-.orb-slot > button {
-  width: var(--orb-size);
-  height: var(--orb-size);
+
+/* Speech bubble: an inked box whose tail points at whoever is speaking. */
+.bubble {
+  position: relative;
+  border: 2.5px solid var(--ink);
+  border-radius: 26px;
+  background: var(--card);
 }
-@media (orientation: landscape) and (max-height: 500px) {
-  .orb-slot {
-    --orb-size: clamp(6.5rem, min(34vw, 46dvh), 14rem);
+.bubble::before {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  background: var(--card);
+  border: solid var(--ink);
+  border-width: 0 0 2.5px 2.5px;
+  left: -11.5px;
+  top: min(58%, 100% - 46px);
+  transform: rotate(45deg) skew(12deg, 12deg);
+}
+.bubble[data-tail="top"]::before {
+  left: 3.4rem;
+  top: -11.5px;
+  transform: rotate(135deg) skew(12deg, 12deg);
+}
+.dark .bubble,
+.dark .bubble::before {
+  border-color: #56657a;
+}
+
+.pop-in {
+  animation: pop-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
   }
 }
-
-/* Composer underline: a short resting stroke that opens to full width and picks up the accent while typing. */
-.composer-line {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: min(9rem, 40%);
-  height: 1px;
-  translate: -50% 0;
-  border-radius: 1px;
-  background: color-mix(in srgb, currentColor 18%, transparent);
-  transition:
-    width var(--dur-slow, 420ms) var(--ease-out, ease-out),
-    background-color var(--dur-fast, 180ms) var(--ease-out, ease-out),
-    box-shadow var(--dur-fast, 180ms) var(--ease-out, ease-out);
+.pen-draw path {
+  stroke-dasharray: 1;
+  animation: pen-draw 380ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
-.composer-end {
-  opacity: 0;
-  translate: 0 3px;
-  transition:
-    opacity var(--dur-base, 280ms) var(--ease-out, ease-out),
-    translate var(--dur-base, 280ms) var(--ease-out, ease-out);
+@keyframes pen-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
 }
-.composer[data-filled] .composer-end {
-  opacity: 1;
-  translate: 0 0;
+/* A highlighter stroke pulled across a phrase. */
+.marker {
+  background: linear-gradient(var(--mark), var(--mark)) 0 78% / 100% 46% no-repeat;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
-.composer:focus-within .composer-line,
-.composer[data-filled] .composer-line {
-  width: 100%;
-  background: linear-gradient(90deg, transparent, var(--accent) 18%, var(--accent) 82%, transparent);
-}
-.composer:focus-within .composer-line {
-  box-shadow: 0 0 14px 0.5px color-mix(in srgb, var(--accent) 50%, transparent);
+@layer base {
+  :focus-visible {
+    outline: 3px solid color-mix(in oklab, var(--accent) 60%, transparent);
+    outline-offset: 2px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .composer-line,
-  .composer-end {
-    transition: none;
+  .pop-in,
+  .pen-draw path {
+    animation: none;
   }
 }
 
@@ -119,7 +179,7 @@ input[type="range"]::-webkit-slider-thumb {
   height: var(--thumb);
   border-radius: 9999px;
   background: #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25), 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  border: 2.5px solid var(--ink);
   cursor: grab;
   transition: box-shadow 150ms;
 }
@@ -127,10 +187,10 @@ input[type="range"]::-webkit-slider-thumb {
 input[type="range"]::-moz-range-thumb {
   width: var(--thumb);
   height: var(--thumb);
-  border: none;
+  border: 2.5px solid var(--ink);
+  box-sizing: border-box;
   border-radius: 9999px;
   background: #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
   cursor: grab;
 }
 
@@ -149,5 +209,41 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 @media (pointer: coarse) {
   input[type="range"] {
     height: 44px;
+  }
+}
+
+.scale-bar {
+  transform-origin: left;
+  animation: scale-bar 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes scale-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scale-bar {
+    animation: none;
+  }
+}
+.mathfield math-field {
+  display: block;
+  width: 100%;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 1.35rem;
+  outline: none;
+  --caret-color: var(--accent);
+  --selection-background-color: color-mix(in oklab, var(--accent) 25%, transparent);
+  --contains-highlight-background-color: transparent;
+}
+.mathfield math-field::part(menu-toggle) {
+  display: none;
+}
+@media (pointer: fine) {
+  .mathfield math-field::part(virtual-keyboard-toggle) {
+    display: none;
   }
 }

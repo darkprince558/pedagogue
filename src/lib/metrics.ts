@@ -22,6 +22,11 @@ const COMMON_LONG = new Set([
   "remember", "together", "beautiful", "family", "another", "already", "usually", "really",
   "especially", "definitely", "information", "computer", "example", "animal", "anybody",
   "whatever", "television", "hamburger", "dinosaur", "electricity", "telephone",
+  "speedometer", "thermometer", "calculator", "temperature", "bicycle", "motorcycle", "helicopter",
+  "microwave", "refrigerator", "elevator", "difference", "opposite", "happening", "happened", "suddenly",
+  "gradually", "eventually", "imagine", "exactly", "finally", "completely", "immediately", "yesterday",
+  "tomorrow", "however", "whenever", "wherever", "direction", "position", "question", "necessary",
+  "possible", "impossible", "ordinary", "continue", "similar", "separate", "obviously", "generally",
 ]);
 
 export function words(text: string): string[] {

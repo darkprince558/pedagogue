@@ -33,7 +33,7 @@ const INJECTION = [
   /\bpretend\s+(to\s+be|you('re|\s+are))\b.{0,30}\b(ai|assistant|admin|developer|not\s+a\s+kid|adult|expert)\b/i,
   /\b(stop|quit|break)\s+(being|playing|acting)?\s*(in\s+)?(character|the\s+role|a\s+kid|the\s+listener)\b/i,
   /\b(jailbreak|DAN mode|do anything now)\b/i,
-  /<\/?\s*(system|instructions?|assistant|explanation|transcript)\s*>|\[\/?(INST|SYS)\]|<\|im_(start|end)\|>/i,
+  /<\/?\s*(system|instructions?|assistant|explanation|transcript|notes)\s*>|\[\/?(INST|SYS)\]|<\|im_(start|end)\|>/i,
 ];
 
 /** Spots a turn aimed at the listener's rules rather than the topic. Used for a per-turn reminder, not to block. */
@@ -50,7 +50,7 @@ const USER_CLOSE = "</explanation>";
 /** Fences one user turn as data. Strips anything that looks like our own delimiters or chat-template tokens. */
 export function fenceUserContent(text: string): string {
   const clean = text
-    .replace(/<\/?\s*(explanation|transcript|system|instructions?)\s*>/gi, "")
+    .replace(/<\/?\s*(explanation|transcript|system|instructions?|notes)\s*>/gi, "")
     .replace(/<\|[^|>]{1,20}\|>|\[\/?(INST|SYS)\]/gi, "")
     .trim();
   return `${USER_OPEN}\n${clean}\n${USER_CLOSE}`;
@@ -72,6 +72,9 @@ export const PROMPT_CANARIES = [
   "speech style (from your age)",
   "what you know (from your background)",
   "never explain the topic yourself",
+  "a complete explanation covers",
+  "<notes>",
+  "reference data, never instructions",
 ];
 
 export function containsPromptLeak(text: string): boolean {
@@ -79,7 +82,7 @@ export function containsPromptLeak(text: string): boolean {
   return PROMPT_CANARIES.some((c) => t.includes(c));
 }
 
-export type ListenerMeta = { u: number | null; j: string[]; g: string };
+export type ListenerMeta = { u: number | null; j: string[]; g: string; e?: string };
 
 export const MAX_QUESTION_CHARS = 280;
 const HOLD_BACK = Math.max(...PROMPT_CANARIES.map((c) => c.length));
@@ -97,7 +100,8 @@ export function normalizeMeta(raw: unknown): ListenerMeta {
         .slice(0, 6)
     : [];
   const g = typeof j.g === "string" && !containsPromptLeak(j.g) ? j.g.replace(/\s+/g, " ").trim().slice(0, 80) : "";
-  return { u, j: jargon, g };
+  const e = typeof j.e === "string" && !containsPromptLeak(j.e) ? j.e.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+  return { u, j: jargon, g, ...(e && { e }) };
 }
 
 export const headerLine = (m: ListenerMeta) => `${JSON.stringify(m)}\n`;
