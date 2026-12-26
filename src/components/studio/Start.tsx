@@ -9,7 +9,7 @@ import type { Look } from "@/lib/settings";
 import Listener from "../Listener";
 import Orb from "../Orb";
 import { Button } from "../ui";
-import { PersonaSliders } from "./Panels";
+import { LookPicker, PersonaSliders } from "./Panels";
 import { aListener, figureOf, listenerName, PRESETS, presetOf } from "./people";
 
 /** Self-ratings, asked before anyone explains anything. */
@@ -29,6 +29,7 @@ const quiet = { current: 0 };
 
 export default function Start({
   look,
+  setLook,
   persona,
   setPersona,
   notes,
@@ -38,6 +39,7 @@ export default function Start({
   onResume,
 }: {
   look: Look;
+  setLook: (l: Look) => void;
   persona: Persona;
   setPersona: (p: Partial<Persona>) => void;
   notes: string;
@@ -71,26 +73,30 @@ export default function Start({
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center-safe px-4 pb-10 pt-2">
-      {look === "orb" && <Orb mode="idle" comprehension={null} level={quiet} className="mb-3 w-44 sm:w-56" />}
-      <fieldset className="w-full">
-        <legend className="sr-only">Who are you explaining it to?</legend>
-        <div className="mx-auto flex max-w-2xl items-end justify-center">
-          {PRESETS.map((p) => {
-            const on = preset?.id === p.id;
-            return (
-              <label key={p.id} className="group flex min-w-0 flex-1 cursor-pointer flex-col items-center text-center">
-                <input type="radio" name="listener" className="peer sr-only" checked={on} onChange={() => setPersona({ ageIndex: p.ageIndex, expertise: p.expertise })} />
-                {look === "character" && <span
-                  className={`block w-[min(9.5rem,24vw)] origin-bottom rounded-3xl transition duration-300 ease-out peer-focus-visible:ring-4 peer-focus-visible:ring-pen/50 ${on ? "scale-105" : "scale-[0.8] opacity-45 saturate-[0.35] group-hover:scale-[0.86] group-hover:opacity-90 group-hover:saturate-100"}`}
-                >
-                  <Listener {...figureOf(p)} mood="idle" still={!on} />
-                </span>}
-                <span className={`whitespace-nowrap text-sm leading-tight sm:text-base ${look === "orb" ? "grid min-h-11 place-items-center rounded-full px-2 peer-focus-visible:outline-3 peer-focus-visible:outline-pen sm:px-4" : "-mt-1"} ${on ? `font-bold ${look === "orb" ? "bg-pad" : ""}` : "text-soft"}`}>{p.name}</span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
+      {step === "topic" && <LookPicker look={look} setLook={setLook} className="mb-4 w-56" />}
+      {/* Same height for both looks, so the switch stays under your finger. */}
+      <div className="flex min-h-[10.75rem] w-full flex-col items-center justify-end sm:min-h-[12.75rem]">
+        {look === "orb" && <Orb mode="idle" comprehension={null} level={quiet} className="w-32 sm:w-40" />}
+        <fieldset className="w-full">
+          <legend className="sr-only">Who are you explaining it to?</legend>
+          <div className="mx-auto flex max-w-2xl items-end justify-center">
+            {PRESETS.map((p) => {
+              const on = preset?.id === p.id;
+              return (
+                <label key={p.id} className="group flex min-w-0 flex-1 cursor-pointer flex-col items-center text-center">
+                  <input type="radio" name="listener" className="peer sr-only" checked={on} onChange={() => setPersona({ ageIndex: p.ageIndex, expertise: p.expertise })} />
+                  {look === "character" && <span
+                    className={`block w-[min(9.5rem,24vw)] origin-bottom rounded-3xl transition duration-300 ease-out peer-focus-visible:ring-4 peer-focus-visible:ring-pen/50 ${on ? "scale-105" : "scale-[0.8] opacity-45 saturate-[0.35] group-hover:scale-[0.86] group-hover:opacity-90 group-hover:saturate-100"}`}
+                  >
+                    <Listener {...figureOf(p)} mood="idle" still={!on} />
+                  </span>}
+                  <span className={`whitespace-nowrap text-sm leading-tight sm:text-base ${look === "orb" ? "grid min-h-11 place-items-center rounded-full px-2 peer-focus-visible:outline-3 peer-focus-visible:outline-pen sm:px-4" : "-mt-1"} ${on ? `font-bold ${look === "orb" ? "bg-pad" : ""}` : "text-soft"}`}>{p.name}</span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      </div>
       <p className="mt-1 min-h-6 text-center text-soft">
         {preset ? preset.note : `${listenerName(persona)}.`}{" "}
         <button type="button" onClick={() => setTuning((v) => !v)} aria-expanded={tuning} className="min-h-8 underline decoration-rule decoration-2 underline-offset-4 hover:text-ink">

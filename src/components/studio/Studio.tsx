@@ -239,6 +239,7 @@ export default function Studio() {
           <Start
             key={round}
             look={settings.look}
+            setLook={(look) => updateSettings({ look })}
             persona={persona}
             setPersona={setPersona}
             notes={notes}

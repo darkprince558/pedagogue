@@ -62,7 +62,7 @@ Every other setting is read once in `src/server/config.ts`, with defaults. `.env
   full written version is there but folded, because trying again first works better.
 - **Notebook**: saved in the browser, and merged with the server copy when signed in.
 - **The listener's look**: a drawn character, or the glowing orb (green when it follows, yellow to red when it doesn't; tap it
-  to talk). Pick one in settings. Both read the same mood, in `src/components/studio/Figure.tsx`.
+  to talk). Pick one on the start screen or in settings. Both read the same mood, in `src/components/studio/Figure.tsx`.
 - **Sound**: nothing plays unless you turn on "Read questions aloud".
 
 ## Connector for AI assistants

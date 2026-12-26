@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useId } from "react";
 import { signIn, signOut } from "next-auth/react";
 import { coachingTips } from "@/lib/metrics";
 import { ADULT_INDEX, AGE_STOPS, EXPERTISE, ageLabel, targetGrade, type Persona } from "@/lib/persona";
-import { ACCENTS, type Accent, type Settings } from "@/lib/settings";
+import { ACCENTS, type Accent, type Look, type Settings } from "@/lib/settings";
 import type { AppConfig, Turn } from "@/lib/types";
 import MathText from "../MathText";
 import { Button, Toggle } from "../ui";
@@ -45,20 +46,31 @@ const SPEECH: Record<string, string> = {
   none: "This browser can't take dictation. You can type instead.",
 };
 
+/** Character or orb. On the start screen, and in settings for changing it mid-conversation. */
+export function LookPicker({ look, setLook, className = "" }: { look: Look; setLook: (l: Look) => void; className?: string }) {
+  const name = useId();
+  return (
+    <fieldset className={className}>
+      <legend className="sr-only">How the listener looks</legend>
+      <div className="grid grid-cols-2 gap-1 rounded-full bg-ink/8 p-1">
+        {(["character", "orb"] as const).map((l) => (
+          <label key={l} className="cursor-pointer">
+            <input type="radio" name={name} className="peer sr-only" checked={look === l} onChange={() => setLook(l)} />
+            <span className="grid min-h-10 place-items-center rounded-full px-4 capitalize text-soft peer-checked:bg-card peer-checked:font-bold peer-checked:text-ink peer-focus-visible:outline-3 peer-focus-visible:outline-pen">{l}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function SettingsPanel({ settings, update, config, engine }: { settings: Settings; update: (p: Partial<Settings>) => void; config: AppConfig | null; engine: string }) {
   return (
     <div className="flex w-full flex-col gap-4 sm:w-80">
-      <fieldset>
-        <legend className="mb-2 font-bold">Listener</legend>
-        <div className="grid grid-cols-2 gap-1 rounded-full bg-ink/8 p-1">
-          {(["character", "orb"] as const).map((l) => (
-            <label key={l} className="cursor-pointer">
-              <input type="radio" name="look" className="peer sr-only" checked={settings.look === l} onChange={() => update({ look: l })} />
-              <span className="grid min-h-10 place-items-center rounded-full capitalize text-soft peer-checked:bg-card peer-checked:font-bold peer-checked:text-ink peer-focus-visible:outline-3 peer-focus-visible:outline-pen">{l}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <div>
+        <div aria-hidden className="mb-2 font-bold">Listener</div>
+        <LookPicker look={settings.look} setLook={(look) => update({ look })} />
+      </div>
       <fieldset>
         <legend className="mb-2 font-bold">Paper</legend>
         <div className="grid grid-cols-3 gap-1 rounded-full bg-ink/8 p-1">
